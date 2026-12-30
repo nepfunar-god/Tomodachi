@@ -72,7 +72,7 @@ class JarvisLiveCompanionTest {
         assertTrue(info.requestedPermissions.orEmpty().none { it.substringAfterLast('.') in blocked })
         assertTrue(info.services.orEmpty().none { it.name.substringAfterLast('.') in
             setOf("SkydiveAccessibilityService", "SkydiveNotificationService", "OverlayService") })
-        assertEquals("Deepx", context.getString(R.string.app_name))
+        assertEquals("Tomodachi", context.getString(R.string.app_name))
     }
 
     @Test

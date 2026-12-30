@@ -586,7 +586,7 @@ fun SkydiveTopBar(
 
             Column {
                 Text(
-                    text = "Deepx",
+                    text = "Tomodachi",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -797,7 +797,7 @@ fun WingedVisorCockpitHeroCard(
                     Spacer(modifier = Modifier.width(7.dp))
                     Text(
                         text = when {
-                            !sessionActive -> "Start Deepx Session"
+                            !sessionActive -> "Start Tomodachi Session"
                             sessionState == JarvisSessionState.SPEAKING -> "Tap to Barge-In"
                             sessionState == JarvisSessionState.PROCESSING -> "Tap to Interrupt"
                             else -> "Session Live"

@@ -105,4 +105,13 @@ class IntelligenceDirectorTest {
         assertTrue(SmartLocalBrain.isImmediateStopPhrase("stop deepx"))
         assertNotNull(BriefingRequest.parse("Hey Deepx, who is Alan Turing?"))
     }
+
+    @Test
+    fun tomodachiRebrandRecognizesWakeExitAndResume() {
+        assertTrue(ai.skydive.agent.core.JarvisPolicy.exits("Good night Tomodachi"))
+        assertTrue(ai.skydive.agent.core.JarvisPolicy.exits("tomodachi band karo"))
+        assertTrue(SmartLocalBrain.isResumePhrase("Resume Tomodachi!"))
+        assertTrue(SmartLocalBrain.isImmediateStopPhrase("stop tomodachi"))
+        assertNotNull(BriefingRequest.parse("Hey Tomodachi, who is Alan Turing?"))
+    }
 }

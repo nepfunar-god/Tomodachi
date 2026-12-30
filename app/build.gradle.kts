@@ -15,7 +15,7 @@ android {
         targetSdk = 36
         versionCode = 71
         versionName = "4.7.0"
-        base.archivesName.set("deepx")
+        base.archivesName.set("Tomodachi")
 
         // Universal 64-bit + 32-bit Android support (arm64-v8a, armeabi-v7a, x86_64, x86)
         ndk {
@@ -98,6 +98,12 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                "https://maven-central.storage-download.googleapis.com/maven2"
+            )
+        }
     }
 
     lint {

@@ -54,16 +54,16 @@ object SmartLocalBrain {
     private val EXACT_STOP_PHRASES = setOf(
         "stop", "pause", "cancel", "halt", "quiet", "silence", "enough",
         "stop now", "stop please", "stop it", "stop this",
-        "stop deepx", "stop deep x", "stop skydive", "stop deep dive", "stop deepdive", "stop jarvis", "stop agent", "stop assistant",
+        "stop tomodachi", "stop deepx", "stop deep x", "stop skydive", "stop deep dive", "stop deepdive", "stop jarvis", "stop agent", "stop assistant",
         "stop explanation", "stop explaining", "stop talking", "stop speaking",
         "stop reading", "stop voice", "stop answer", "stop summary",
         "close explanation", "close dossier", "close briefing", "close card", "close hud",
-        "pause deepx", "pause deep x", "pause skydive", "pause deep dive", "pause deepdive", "pause jarvis", "pause agent", "be quiet", "shut up",
+        "pause tomodachi", "pause deepx", "pause deep x", "pause skydive", "pause deep dive", "pause deepdive", "pause jarvis", "pause agent", "be quiet", "shut up",
         "रुको", "रुक जाओ", "रोको", "बंद करो", "चुप", "चुप रहो", "चुप हो जाओ",
         "समझाना बंद करो", "बोलना बंद करो", "बस करो",
         "ruko", "ruk jao", "bas karo", "chup", "chup raho", "chup ho jao",
         "samjhana band karo", "bolna band karo",
-        "deepx band karo", "deep x band karo", "deepx ruko", "skydive band karo", "deep dive band karo", "deepdive band karo", "jarvis band karo", "skydive ruko", "deep dive ruko", "deepdive ruko", "jarvis ruko"
+        "tomodachi band karo", "tomodachi ruko", "deepx band karo", "deep x band karo", "deepx ruko", "skydive band karo", "deep dive band karo", "deepdive band karo", "jarvis band karo", "skydive ruko", "deep dive ruko", "deepdive ruko", "jarvis ruko"
     )
 
     private val STOP_PREFIXES = listOf(
@@ -72,7 +72,7 @@ object SmartLocalBrain {
     )
 
     private val RESUME_KEYWORDS = listOf(
-        "resume", "continue", "unpause", "resume deepx", "resume skydive", "resume jarvis", "resume deepdive",
+        "resume", "continue", "unpause", "resume tomodachi", "resume deepx", "resume skydive", "resume jarvis", "resume deepdive",
         "शुरू करो", "आगे बढ़ो", "जारी रखो", "shuru karo", "chalu karo"
     )
 
@@ -85,6 +85,7 @@ object SmartLocalBrain {
         "hi", "hey", "hello", "hii", "hiii", "yo", "namaste", "namaskar",
         "good morning", "good afternoon", "good evening",
         "नमस्ते", "नमस्कार", "हेलो", "हाय", "सुप्रभात", "शुभ संध्या",
+        "hi tomodachi", "hello tomodachi", "hey tomodachi", "tomodachi",
         "hi deepx", "hello deepx", "hey deepx", "deepx", "deep x", "hi skydive", "hello skydive", "hey skydive", "hey jarvis", "hi jarvis", "hello jarvis", "jarvis"
     )
 
