@@ -28,8 +28,8 @@ data class AppUpdateInfo(
  */
 object AppUpdateChecker {
 
-    const val RELEASES_API_URL = "https://api.github.com/repos/Dipeshkrydv/deepx-jarvis-releases/releases/latest"
-    const val RELEASES_PAGE_URL = "https://github.com/Dipeshkrydv/deepx-jarvis-releases/releases/latest"
+    const val RELEASES_API_URL = "https://api.github.com/repos/nepfunar-god/Tomodachi/releases/latest"
+    const val RELEASES_PAGE_URL = "https://github.com/nepfunar-god/Tomodachi/releases/latest"
 
     private const val PREFS_NAME = "deepx_app_updates"
     private const val KEY_LAST_CHECK_MS = "last_check_ms"

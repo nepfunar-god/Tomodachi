@@ -918,6 +918,7 @@ fun AutomationStudioSheet(
                                         val isRestrictedTarget =
                                             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
                                                 (feature == AutomationFeature.SCREEN_CONTROL ||
+                                                    feature == AutomationFeature.FLOATING_OVERLAY_HUD ||
                                                     feature == AutomationFeature.AUTO_SCROLL ||
                                                     feature == AutomationFeature.REELS_AUTOMATION ||
                                                     feature == AutomationFeature.MESSENGER_AUTOMATION ||

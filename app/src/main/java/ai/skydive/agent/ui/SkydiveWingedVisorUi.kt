@@ -100,37 +100,37 @@ import ai.skydive.agent.voice.JarvisSessionState
 // ============================================================================
 
 object WingedVisorTokens {
-    // Core Logo Brand DNA
-    val MidnightSapphire = Color(0xFF0F1D3D)   // Squircle architectural base
-    val DeepCockpit = Color(0xFF0B152E)        // Mid-stage sapphire depth
-    val RoyalCobalt = Color(0xFF2563EB)        // Primary brand action & top squircle glow
-    val ElectricCobalt = Color(0xFF3B82F6)     // Active borders & focus highlights
-    val FrostedSkyCyan = Color(0xFF38BDF8)     // Winged glass refraction & visor pill optics
-    val SpecularIceRim = Color(0xFFBAE6FD)     // 1dp top-lit glass rim highlight
-    val ObsidianVisor = Color(0xFF070B14)      // Visor capsule & true AMOLED dark canvas
-    val PearlRibbon = Color(0xFFFFFFFF)        // Outer wing crest & elevated light surface
+    // Core Tomodachi Pinkish-Blue Brand DNA
+    val MidnightSapphire = Color(0xFF1F163D)   // Deep plum-indigo base
+    val DeepCockpit = Color(0xFF15102B)        // Mid-stage violet-navy depth
+    val RoyalCobalt = Color(0xFF6E59F7)        // Pinkish-periwinkle blue primary
+    val ElectricCobalt = Color(0xFFEC4899)     // Vibrant rose-pink accent
+    val FrostedSkyCyan = Color(0xFFA78BFA)     // Luminous pinkish-periwinkle dark primary
+    val SpecularIceRim = Color(0xFFFBCFE8)     // Soft sakura-pink glass rim highlight
+    val ObsidianVisor = Color(0xFF0C0A1A)      // Deep violet-obsidian dark canvas
+    val PearlRibbon = Color(0xFFFFFFFF)        // Elevated light surface
 
-    // Light / White Mode Surfaces (Crisp Pearl-Frost, 16.4:1 AAA Ink Contrast)
-    val LightCanvas = Color(0xFFF4F7FC)
+    // Light Mode Surfaces (Soft Sakura-Lavender Frost, high contrast ink)
+    val LightCanvas = Color(0xFFFBF5FF)
     val LightCard = Color(0xFFFFFFFF)
-    val LightElevatedChip = Color(0xFFEDF2FA)
-    val LightSubtleBorder = Color(0xFFE1E8F5)
-    val LightPrimaryInk = Color(0xFF0A1224)
-    val LightSecondaryInk = Color(0xFF475569)
-    val LightMutedInk = Color(0xFF64748B)
+    val LightElevatedChip = Color(0xFFF3E8FF)
+    val LightSubtleBorder = Color(0xFFE6D5FA)
+    val LightPrimaryInk = Color(0xFF141029)
+    val LightSecondaryInk = Color(0xFF53456E)
+    val LightMutedInk = Color(0xFF6E5E8A)
 
-    // Dark / Obsidian-Sapphire Mode Surfaces
-    val DarkCanvas = Color(0xFF070B14)
-    val DarkCard = Color(0xFF0D1526)
-    val DarkElevatedChip = Color(0xFF13203B)
-    val DarkSubtleBorder = Color(0xFF1E2F52)
-    val DarkPrimaryInk = Color(0xFFF8FAFC)
-    val DarkSecondaryInk = Color(0xFF94A3B8)
+    // Dark Mode Surfaces (Obsidian-Indigo + Rose-Violet Glow)
+    val DarkCanvas = Color(0xFF0C0A1A)
+    val DarkCard = Color(0xFF151229)
+    val DarkElevatedChip = Color(0xFF231D40)
+    val DarkSubtleBorder = Color(0xFF3E3169)
+    val DarkPrimaryInk = Color(0xFFFCF7FF)
+    val DarkSecondaryInk = Color(0xFFC8B8E8)
 
-    // 11-State Semantic JARVIS Voice & Safety Accents
+    // 11-State Semantic Tomodachi Voice & Safety Accents
     val ListeningEmerald = Color(0xFF10B981)
     val ListeningAqua = Color(0xFF34D399)
-    val SpeakingSkyCyan = Color(0xFF38BDF8)
+    val SpeakingSkyCyan = Color(0xFFF472B6)
     val ThinkingIris = Color(0xFF818CF8)
     val ExecutingCobalt = Color(0xFF60A5FA)
     val HumanGateAmber = Color(0xFFF59E0B)
@@ -142,20 +142,20 @@ object WingedVisorTokens {
  */
 val WingedVisorPaletteSpec = SkydivePaletteSpec(
     id = "winged_visor",
-    label = "Winged Visor",
-    swatchHex = 0xFF2563EB,
-    glassTopRgb = Triple(15, 29, 61),
-    glassMidRgb = Triple(11, 21, 46),
-    glassBotRgb = Triple(7, 11, 20),
-    glassRimAccentRgb = Triple(186, 230, 253),
+    label = "Pinkish Blue",
+    swatchHex = 0xFF7B5CFA,
+    glassTopRgb = Triple(36, 22, 66),
+    glassMidRgb = Triple(23, 16, 46),
+    glassBotRgb = Triple(12, 10, 26),
+    glassRimAccentRgb = Triple(244, 114, 182),
     light = lightColorScheme(
-        primary = WingedVisorTokens.RoyalCobalt,
+        primary = Color(0xFF6E59F7),
         onPrimary = WingedVisorTokens.PearlRibbon,
-        primaryContainer = Color(0xFFDBEAFE),
-        onPrimaryContainer = WingedVisorTokens.MidnightSapphire,
-        secondary = Color(0xFF0284C7),
+        primaryContainer = Color(0xFFFCE7F6),
+        onPrimaryContainer = Color(0xFF3B1963),
+        secondary = Color(0xFFDB2777),
         onSecondary = WingedVisorTokens.PearlRibbon,
-        tertiary = WingedVisorTokens.ListeningEmerald,
+        tertiary = Color(0xFF0284C7),
         background = WingedVisorTokens.LightCanvas,
         onBackground = WingedVisorTokens.LightPrimaryInk,
         surface = WingedVisorTokens.LightCard,
@@ -166,13 +166,13 @@ val WingedVisorPaletteSpec = SkydivePaletteSpec(
         error = Color(0xFFDC2626)
     ),
     dark = darkColorScheme(
-        primary = WingedVisorTokens.FrostedSkyCyan,
-        onPrimary = WingedVisorTokens.ObsidianVisor,
-        primaryContainer = WingedVisorTokens.MidnightSapphire,
-        onPrimaryContainer = Color(0xFFE0F2FE),
-        secondary = WingedVisorTokens.ExecutingCobalt,
-        onSecondary = WingedVisorTokens.ObsidianVisor,
-        tertiary = WingedVisorTokens.ListeningAqua,
+        primary = Color(0xFFA78BFA),
+        onPrimary = Color(0xFF120924),
+        primaryContainer = Color(0xFF2E1F54),
+        onPrimaryContainer = Color(0xFFFCE7F6),
+        secondary = Color(0xFFF472B6),
+        onSecondary = Color(0xFF1F0918),
+        tertiary = Color(0xFF60A5FA),
         background = WingedVisorTokens.DarkCanvas,
         onBackground = WingedVisorTokens.DarkPrimaryInk,
         surface = WingedVisorTokens.DarkCard,

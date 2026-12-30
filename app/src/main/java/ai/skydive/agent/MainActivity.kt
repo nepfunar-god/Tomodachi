@@ -287,7 +287,9 @@ class MainActivity : ComponentActivity() {
             var showA11yDisclosureDialog by rememberSaveable { mutableStateOf(false) }
             var showRestrictedGuide by rememberSaveable { mutableStateOf(false) }
             var awaitingAccessibilityUnlock by rememberSaveable { mutableStateOf(false) }
+            var awaitingOverlayUnlock by rememberSaveable { mutableStateOf(false) }
             var triedAccessibilityAndStillOff by rememberSaveable { mutableStateOf(false) }
+            var openedAppInfoAfterBlock by rememberSaveable { mutableStateOf(false) }
             var availableUpdate by remember {
                 mutableStateOf(ai.skydive.agent.core.AppUpdateChecker.getCachedUpdate(applicationContext))
             }
@@ -441,11 +443,34 @@ class MainActivity : ComponentActivity() {
                     PermissionChecker.openAccessibilitySettings(this@MainActivity)
                 }
 
+                fun openOverlaySafely() {
+                    val alreadyOn = Settings.canDrawOverlays(applicationContext)
+                    if (!alreadyOn) {
+                        suspendOverlayForSettings = true
+                        awaitingOverlayUnlock = true
+                        PermissionChecker.pauseOverlayForSystemSettings(applicationContext)
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            "Find Tomodachi → switch ON Allow display over other apps",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    PermissionChecker.openOverlaySettings(this@MainActivity)
+                }
+
                 fun openAppInfoForUnlock() {
-                    if (!PermissionChecker.isAccessibilityEnabled(applicationContext)) {
+                    openedAppInfoAfterBlock = true
+                    if (!PermissionChecker.isAccessibilityEnabled(applicationContext) ||
+                        !Settings.canDrawOverlays(applicationContext)
+                    ) {
                         suspendOverlayForSettings = true
                         PermissionChecker.pauseOverlayForSystemSettings(applicationContext)
                     }
+                    android.widget.Toast.makeText(
+                        this@MainActivity,
+                        "Tap top-right ⋮ → Allow restricted settings",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
                     PermissionChecker.openAppInfoSettings(this@MainActivity)
                 }
 
@@ -575,11 +600,11 @@ class MainActivity : ComponentActivity() {
                                 backend = freshBackend
                                 voiceEngine = freshVoice
                                 val a11yNow = PermissionChecker.isAccessibilityEnabled(applicationContext)
+                                val overlayNow = Settings.canDrawOverlays(applicationContext)
                                 suspendOverlayForSettings = false
                                 if (awaitingAccessibilityUnlock) {
                                     awaitingAccessibilityUnlock = false
                                     if (a11yNow) {
-                                        triedAccessibilityAndStillOff = false
                                         showRestrictedGuide = false
                                         android.widget.Toast.makeText(
                                             this@MainActivity,
@@ -588,10 +613,27 @@ class MainActivity : ComponentActivity() {
                                         ).show()
                                     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         triedAccessibilityAndStillOff = true
+                                        openedAppInfoAfterBlock = false
                                         showRestrictedGuide = true
                                     }
-                                } else if (a11yNow) {
+                                }
+                                if (awaitingOverlayUnlock) {
+                                    awaitingOverlayUnlock = false
+                                    if (overlayNow) {
+                                        android.widget.Toast.makeText(
+                                            this@MainActivity,
+                                            "Floating Overlay enabled!",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        triedAccessibilityAndStillOff = true
+                                        openedAppInfoAfterBlock = false
+                                        showRestrictedGuide = true
+                                    }
+                                }
+                                if (a11yNow && overlayNow) {
                                     triedAccessibilityAndStillOff = false
+                                    openedAppInfoAfterBlock = false
                                 }
                                 refreshDeviceAndPermsAsync()
                                 scope.launch(Dispatchers.IO) {
@@ -904,7 +946,10 @@ class MainActivity : ComponentActivity() {
                         permissions = permissions,
                         showBack = true,
                         showOnboardingStep = !openedPermsFromHome && !AgentPrefs.isSetupComplete(applicationContext),
-                        highlightRestrictedUnlock = triedAccessibilityAndStillOff && !permissions.screenControl,
+                        highlightRestrictedUnlock = (triedAccessibilityAndStillOff || PermissionChecker.isRestrictedSideloadInstall(applicationContext)) &&
+                            (!permissions.screenControl || !permissions.floatingHelper),
+                        needsAppInfoStepNext = triedAccessibilityAndStillOff && !openedAppInfoAfterBlock &&
+                            (!permissions.screenControl || !permissions.floatingHelper),
                         onBack = {
                             currentStepName = if (openedPermsFromHome) {
                                 SkydiveStep.HOME.name
@@ -914,9 +959,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onRequestAccessibility = ::openScreenControlSafely,
                         onOpenAppInfo = ::openAppInfoForUnlock,
-                        onRequestOverlay = {
-                            PermissionChecker.openOverlaySettings(this@MainActivity)
-                        },
+                        onRequestOverlay = ::openOverlaySafely,
                         onRequestMic = {
                             launchRuntimePerm(Manifest.permission.RECORD_AUDIO)
                         },
@@ -1120,9 +1163,7 @@ class MainActivity : ComponentActivity() {
                             launchRuntimePerm(Manifest.permission.RECORD_AUDIO)
                         },
                         onRequestPermissionScreen = ::openScreenControlSafely,
-                        onRequestPermissionOverlay = {
-                            PermissionChecker.openOverlaySettings(this@MainActivity)
-                        },
+                        onRequestPermissionOverlay = ::openOverlaySafely,
                         onRequestPermissionNotifications = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 launchRuntimePerm(Manifest.permission.POST_NOTIFICATIONS)
@@ -1130,7 +1171,8 @@ class MainActivity : ComponentActivity() {
                         },
                         onRequestPermissionUnlockScreen = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                !PermissionChecker.isAccessibilityEnabled(applicationContext)
+                                (!PermissionChecker.isAccessibilityEnabled(applicationContext) ||
+                                    !Settings.canDrawOverlays(applicationContext))
                             ) {
                                 showRestrictedGuide = true
                             } else {
@@ -1202,6 +1244,7 @@ class MainActivity : ComponentActivity() {
                     ai.skydive.agent.ui.RestrictedSettingsGuideDialog(
                         onOpenAppInfo = ::openAppInfoForUnlock,
                         onOpenTargetSettings = ::openScreenControlSafely,
+                        alreadyTriggeredDenied = triedAccessibilityAndStillOff,
                         onDismiss = { showRestrictedGuide = false }
                     )
                 }

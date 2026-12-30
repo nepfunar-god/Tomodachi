@@ -790,6 +790,7 @@ fun PermissionsScreen(
     showBack: Boolean = false,
     showOnboardingStep: Boolean = false,
     highlightRestrictedUnlock: Boolean = false,
+    needsAppInfoStepNext: Boolean = false,
     onBack: () -> Unit = {},
     onRequestAccessibility: () -> Unit,
     onOpenAppInfo: () -> Unit = {},
@@ -900,35 +901,29 @@ fun PermissionsScreen(
             Spacer(modifier = Modifier.height(18.dp))
 
             if (screenControlBuild) {
-                PermissionCard(
-                    icon = Icons.Rounded.TouchApp,
-                    title = "Screen Control (Accessibility)",
-                    description = "Turn on first — lets Tomodachi tap, scroll & control apps when you ask",
-                    granted = permissions.screenControl,
-                    onClick = onRequestAccessibility
-                )
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU && !permissions.screenControl) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                    (!permissions.screenControl || !permissions.floatingHelper)
+                ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (highlightRestrictedUnlock) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                        color = if (highlightRestrictedUnlock || needsAppInfoStepNext) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
                         } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                         },
                         border = BorderStroke(
                             1.dp,
-                            if (highlightRestrictedUnlock) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                            if (highlightRestrictedUnlock || needsAppInfoStepNext) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                             } else {
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
                             }
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -941,26 +936,39 @@ fun PermissionsScreen(
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = if (highlightRestrictedUnlock) {
-                                        "Blocked ('Restricted setting' / 'App was denied access')?"
-                                    } else {
-                                        "Greyed out or blocked on Android 13–16?"
+                                    text = when {
+                                        needsAppInfoStepNext -> "Step 1 Done! Now Unlock in App Info (⋮)"
+                                        highlightRestrictedUnlock -> "Blocked ('App was denied access')?"
+                                        else -> "Greyed out or blocked on Android 13–16?"
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             Text(
-                                text = "1. Tap Screen Control → tap Tomodachi Screen Control once (shows 'Restricted setting' or 'App was denied access'). 2. Tap Open App Info (⋮) → top-right ⋮ → Allow restricted settings. 3. Return to Screen Control & switch ON.",
+                                text = if (needsAppInfoStepNext) {
+                                    "Android showed 'App was denied access' because this APK was installed outside Play Store. Tap 'Unlock in App Info (⋮)' below → tap top-right ⋮ (or inside Permissions → ⋮) → 'Allow restricted settings' → PIN/Fingerprint. That unlocks BOTH Screen Control & Floating Overlay!"
+                                } else {
+                                    "1. Tap Screen Control → tap Tomodachi Screen Control once (shows 'Restricted setting' or 'App was denied access'). 2. Tap Unlock in App Info (⋮) → top-right ⋮ → Allow restricted settings. 3. Return & switch ON."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(
-                                    onClick = onOpenAppInfo,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.pressBounce(onClick = onOpenAppInfo)
                                 ) {
-                                    Text("Open App Info (⋮)", style = MaterialTheme.typography.labelMedium)
+                                    Text(
+                                        text = "Unlock in App Info (⋮)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    )
                                 }
                                 TextButton(
                                     onClick = { showRestrictedGuide = true },
@@ -971,7 +979,15 @@ fun PermissionsScreen(
                             }
                         }
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
+                PermissionCard(
+                    icon = Icons.Rounded.TouchApp,
+                    title = "Screen Control (Accessibility)",
+                    description = "Turn on first — lets Tomodachi tap, scroll & control apps when you ask",
+                    granted = permissions.screenControl,
+                    onClick = onRequestAccessibility
+                )
                 Spacer(modifier = Modifier.height(10.dp))
                 PermissionCard(
                     icon = Icons.Rounded.Layers,
@@ -1020,12 +1036,14 @@ fun PermissionsScreen(
         val ctaText = when {
             ready && showOnboardingStep -> "Open App"
             ready -> "Done"
+            needsAppInfoStepNext -> "Step 2: Unlock in App Info (⋮)"
             else -> {
                 val next = permissions.missingCoreLabels.firstOrNull() ?: "Permissions"
                 "Enable $next"
             }
         }
         val nextMissingAction: () -> Unit = when {
+            needsAppInfoStepNext -> onOpenAppInfo
             screenControlBuild && !permissions.screenControl -> onRequestAccessibility
             screenControlBuild && !permissions.floatingHelper -> onRequestOverlay
             !permissions.microphone -> onRequestMic
@@ -1071,6 +1089,7 @@ fun PermissionsScreen(
         RestrictedSettingsGuideDialog(
             onOpenAppInfo = onOpenAppInfo,
             onOpenTargetSettings = onRequestAccessibility,
+            alreadyTriggeredDenied = needsAppInfoStepNext,
             onDismiss = { showRestrictedGuide = false }
         )
     }
@@ -4294,7 +4313,9 @@ fun ConnectedHomeScreen(
                                     granted = permissions.screenControl,
                                     onClick = onRequestPermissionScreen
                                 )
-                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU && !permissions.screenControl) {
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                                    (!permissions.screenControl || !permissions.floatingHelper)
+                                ) {
                                     PermissionCard(
                                         icon = Icons.Rounded.LockOpen,
                                         title = "Unlock Restricted Setting (Android 13–16)",
@@ -6032,6 +6053,7 @@ private fun RichExplanationBubbleCard(
 fun RestrictedSettingsGuideDialog(
     onOpenAppInfo: () -> Unit,
     onOpenTargetSettings: () -> Unit,
+    alreadyTriggeredDenied: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -6050,7 +6072,7 @@ fun RestrictedSettingsGuideDialog(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    "Android locks Accessibility for APK downloads until you allow restricted settings once. Tomodachi auto-hides its floating overlay so nothing blocks taps.",
+                    "Android locks Accessibility & Overlay for APK downloads until you allow restricted settings once. Tomodachi auto-hides its floating overlay so nothing blocks taps.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -6096,6 +6118,22 @@ fun RestrictedSettingsGuideDialog(
                 }
 
                 if (!showPowerUserTab) {
+                    if (alreadyTriggeredDenied) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Saw 'App was denied access'? Step 1 is complete! Now tap 'Open App Info (⋮)' → tap top-right ⋮ → Allow restricted settings.",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
                     // Step 1: Must trigger Android's Restricted dialog once so the ⋮ option appears!
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -6259,8 +6297,14 @@ fun RestrictedSettingsGuideDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onDismiss(); onOpenTargetSettings() }) {
-                Text("1. Open Screen Control")
+            if (alreadyTriggeredDenied) {
+                TextButton(onClick = { onDismiss(); onOpenAppInfo() }) {
+                    Text("Open App Info (⋮)")
+                }
+            } else {
+                TextButton(onClick = { onDismiss(); onOpenTargetSettings() }) {
+                    Text("1. Open Screen Control")
+                }
             }
         },
         dismissButton = {

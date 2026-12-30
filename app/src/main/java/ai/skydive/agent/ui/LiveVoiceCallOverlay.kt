@@ -115,10 +115,10 @@ fun LiveVoiceCallOverlay(
     val primaryColor by animateColorAsState(
         targetValue = when {
             isMuted -> Color(0xFFF59E0B)
-            orbState == VoiceOrbState.SPEAKING -> Color(0xFF38BDF8)
+            orbState == VoiceOrbState.SPEAKING -> Color(0xFFF472B6)
             orbState == VoiceOrbState.LISTENING -> Color(0xFF34D399)
             orbState == VoiceOrbState.THINKING -> Color(0xFFA78BFA)
-            else -> Color(0xFF60A5FA)
+            else -> Color(0xFF818CF8)
         },
         animationSpec = tween(420),
         label = "live_call_primary"
@@ -126,10 +126,10 @@ fun LiveVoiceCallOverlay(
     val secondaryColor by animateColorAsState(
         targetValue = when {
             isMuted -> Color(0xFF78350F)
-            orbState == VoiceOrbState.SPEAKING -> Color(0xFF0284C7)
+            orbState == VoiceOrbState.SPEAKING -> Color(0xFF60A5FA)
             orbState == VoiceOrbState.LISTENING -> Color(0xFF06B6D4)
             orbState == VoiceOrbState.THINKING -> Color(0xFFEC4899)
-            else -> Color(0xFF3B82F6)
+            else -> Color(0xFFF472B6)
         },
         animationSpec = tween(420),
         label = "live_call_secondary"

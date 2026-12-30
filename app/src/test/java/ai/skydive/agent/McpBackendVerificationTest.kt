@@ -1104,7 +1104,7 @@ class McpBackendVerificationTest {
         // 1. Winged-Visor registered as first palette
         val palette = ai.skydive.agent.ui.theme.SkydivePalettes.first()
         assertEquals("winged_visor", palette.id)
-        assertEquals("Winged Visor", palette.label)
+        assertEquals("Pinkish Blue", palette.label)
 
         // 2. WCAG AA contrast >= 4.5:1 for Light & Dark body and secondary text
         fun relativeLuminance(color: androidx.compose.ui.graphics.Color): Double {

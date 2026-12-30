@@ -51,11 +51,11 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 val StudioPrismColors = listOf(
-    Color(0xFF00E5FF),
-    Color(0xFF3B82F6),
-    Color(0xFF9333EA),
-    Color(0xFFFFAB00),
-    Color(0xFF00E5FF)
+    Color(0xFFF472B6),
+    Color(0xFF818CF8),
+    Color(0xFF38BDF8),
+    Color(0xFFEC4899),
+    Color(0xFFF472B6)
 )
 
 @Composable
@@ -64,12 +64,12 @@ fun LiquidAuroraStudioBackdrop(
     darkMode: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.45f,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val baseBg = if (darkMode) Color(0xFF080F19) else Color(0xFFF5F5F7)
-    val orbA = if (darkMode) Color(0xFF266693).copy(alpha = 0.22f) else Color(0xFFDCE8FA).copy(alpha = 0.90f)
-    val orbB = if (darkMode) Color(0xFF167079).copy(alpha = 0.16f) else Color(0xFFE1F2F2).copy(alpha = 0.85f)
-    val orbC = if (darkMode) Color(0xFF06B6D4).copy(alpha = 0.12f) else Color(0xFFE0F2FE).copy(alpha = 0.55f)
+    val baseBg = if (darkMode) Color(0xFF0C0A1A) else Color(0xFFFBF5FF)
+    val orbA = if (darkMode) Color(0xFFEC4899).copy(alpha = 0.25f) else Color(0xFFFBCFE8).copy(alpha = 0.86f)
+    val orbB = if (darkMode) Color(0xFF3B82F6).copy(alpha = 0.25f) else Color(0xFFBFDBFE).copy(alpha = 0.88f)
+    val orbC = if (darkMode) Color(0xFFA855F7).copy(alpha = 0.18f) else Color(0xFFE9D5FF).copy(alpha = 0.70f)
     val gridLine = if (darkMode) Color.White.copy(alpha = 0.012f) else Color(0xFF0F172A).copy(alpha = 0.010f)
-    val centerLift = if (darkMode) Color(0xFF111827).copy(alpha = 0.35f) else Color.White.copy(alpha = 0.65f)
+    val centerLift = if (darkMode) Color(0xFF1A1433).copy(alpha = 0.38f) else Color.White.copy(alpha = 0.68f)
 
     Box(
         modifier = modifier
@@ -121,14 +121,14 @@ fun LiquidGlassSurface(
     shape: Shape = RoundedCornerShape(24.dp),
     shadowElevation: Dp = 6.dp,
     darkMode: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.45f,
-    tintColor: Color = if (darkMode) Color(0xFF111827).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.80f),
+    tintColor: Color = if (darkMode) Color(0xFF17132E).copy(alpha = 0.74f) else Color(0xFFFFFAFF).copy(alpha = 0.82f),
     content: @Composable BoxScope.() -> Unit
 ) {
     val rimBrush = Brush.linearGradient(
         colors = if (darkMode) {
-            listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f), Color(0xFF38BDF8).copy(alpha = 0.14f))
+            listOf(Color(0xFFF472B6).copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f), Color(0xFF60A5FA).copy(alpha = 0.24f))
         } else {
-            listOf(Color.White.copy(alpha = 0.98f), Color(0xFF0F172A).copy(alpha = 0.07f), Color(0xFF0071E3).copy(alpha = 0.10f))
+            listOf(Color.White.copy(alpha = 0.98f), Color(0xFFEC4899).copy(alpha = 0.14f), Color(0xFF6366F1).copy(alpha = 0.16f))
         },
         start = Offset.Zero,
         end = Offset(420f, 320f)

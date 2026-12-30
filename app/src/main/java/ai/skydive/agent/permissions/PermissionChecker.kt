@@ -119,8 +119,26 @@ object PermissionChecker {
     fun hasPermission(context: Context, permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
+    private fun Intent.forContext(context: Context): Intent = apply {
+        if (context !is android.app.Activity) {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun isRestrictedSideloadInstall(context: Context): Boolean {
+        if (!ai.skydive.agent.BuildConfig.ENABLE_SCREEN_CONTROL || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return false
+        }
+        return runCatching {
+            val info = context.packageManager.getInstallSourceInfo(context.packageName)
+            info.initiatingPackageName != "com.android.vending" &&
+                info.installingPackageName != "com.android.vending" &&
+                info.packageSource != android.content.pm.PackageInstaller.PACKAGE_SOURCE_STORE
+        }.getOrDefault(true)
+    }
+
     /**
-     * Suspends Deepx's floating overlay before opening sensitive system Settings screens so Android's
+     * Suspends Tomodachi's floating overlay before opening sensitive system Settings screens so Android's
      * tapjacking protection ("an app is obscuring a permission request") never blocks the
      * Accessibility switch or App Info restricted-settings menu.
      */
@@ -136,7 +154,7 @@ object PermissionChecker {
             putString(EXTRA_FRAGMENT_ARG_KEY, componentKey)
         }
         return Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            forContext(context)
             putExtra(EXTRA_FRAGMENT_ARG_KEY, componentKey)
             putExtra(EXTRA_SHOW_FRAGMENT_ARGS, args)
         }
@@ -171,20 +189,29 @@ object PermissionChecker {
             runCatching {
                 context.startActivity(
                     Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                        .forContext(context)
                 )
             }
         }
     }
 
     fun openOverlaySettings(context: Context) {
+        if (!Settings.canDrawOverlays(context)) {
+            pauseOverlayForSystemSettings(context)
+        }
         runCatching {
             context.startActivity(
                 Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:${context.packageName}")
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                ).forContext(context)
             )
+        }.onFailure {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).forContext(context)
+                )
+            }
         }
     }
 
@@ -241,7 +268,7 @@ object PermissionChecker {
                 Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.parse("package:${context.packageName}")
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                ).forContext(context)
             )
         }
     }

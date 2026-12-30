@@ -81,7 +81,7 @@ fun DeepDiveThinkingIndicator(
         label = "dd_text_shimmer"
     )
 
-    val accentDot = if (dark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+    val accentDot = if (dark) Color(0xFFF472B6) else Color(0xFF818CF8)
     val pillBg = if (dark) Color.White.copy(alpha = 0.055f) else Color(0xFF0F172A).copy(alpha = 0.045f)
     val pillBorder = if (dark) Color.White.copy(alpha = 0.10f) else Color(0xFF0F172A).copy(alpha = 0.09f)
     val shimmerBase = if (dark) Color(0xFF94A3B8) else Color(0xFF64748B)
