@@ -13,8 +13,8 @@ android {
         applicationId = "ai.skydive.agent"
         minSdk = 26
         targetSdk = 36
-        versionCode = 73
-        versionName = "4.7.2"
+        versionCode = 74
+        versionName = "4.7.3"
         base.archivesName.set("Tomodachi")
 
         // Universal 64-bit + 32-bit Android support (arm64-v8a, armeabi-v7a, x86_64, x86)
@@ -164,6 +164,10 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.2")
     implementation("com.google.android.gms:play-services-mlkit-text-recognition-devanagari:16.0.2")
+
+    // Official Shizuku Wireless-Debugging client API for 1-tap Android 16/17 Restricted Settings unlock
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    "sideloadImplementation"("dev.rikka.shizuku:provider:13.1.5")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")

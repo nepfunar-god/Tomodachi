@@ -152,6 +152,14 @@ object PermissionChecker {
             if (initiating == null && installing == null) {
                 return@runCatching false
             }
+            if (Build.VERSION.SDK_INT >= 36) {
+                val android16Exempt = setOf(
+                    "com.android.vending",
+                    "com.android.shell",
+                    "dev.zwander.installwithoptions"
+                )
+                return@runCatching installing !in android16Exempt
+            }
             val flaggedFileSource = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
                 (info.packageSource == android.content.pm.PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE ||
                     info.packageSource == android.content.pm.PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE)
@@ -160,6 +168,73 @@ object PermissionChecker {
             }
             true
         }.getOrDefault(true)
+    }
+
+    fun isAdvancedProtectionActive(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 36) return false
+        return runCatching {
+            val apm = context.getSystemService(
+                android.security.advancedprotection.AdvancedProtectionManager::class.java
+            )
+            apm?.isAdvancedProtectionEnabled == true
+        }.getOrDefault(false)
+    }
+
+    fun openSecuritySettings(context: Context) {
+        pauseOverlayForSystemSettings(context)
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS).forContext(context))
+        }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS).forContext(context))
+            }
+        }
+    }
+
+    fun openDeveloperOptions(context: Context) {
+        pauseOverlayForSystemSettings(context)
+        Toast.makeText(
+            context,
+            "Turn ON Wireless debugging + bottom toggle 'Disable permission monitoring' (or 'Disable system optimization')",
+            Toast.LENGTH_LONG
+        ).show()
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).forContext(context)
+            )
+        }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS).forContext(context))
+            }
+        }
+    }
+
+    fun isShizukuAppInstalled(context: Context): Boolean =
+        runCatching {
+            context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+        }.getOrNull() != null
+
+    fun openOrInstallShizuku(context: Context) {
+        pauseOverlayForSystemSettings(context)
+        val launchIntent = runCatching {
+            context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+        }.getOrNull()
+        if (launchIntent != null) {
+            launchIntent.forContext(context)
+            runCatching { context.startActivity(launchIntent) }
+            return
+        }
+        val marketIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("market://details?id=moe.shizuku.privileged.api")
+        ).forContext(context)
+        runCatching { context.startActivity(marketIntent) }.onFailure {
+            val webIntent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api")
+            ).forContext(context)
+            runCatching { context.startActivity(webIntent) }
+        }
     }
 
     fun isOemHidingRestrictedSettingsMenu(

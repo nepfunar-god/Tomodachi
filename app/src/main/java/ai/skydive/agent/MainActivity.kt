@@ -960,6 +960,7 @@ class MainActivity : ComponentActivity() {
                         onRequestAccessibility = ::openScreenControlSafely,
                         onOpenAppInfo = ::openAppInfoForUnlock,
                         onRequestOverlay = ::openOverlaySafely,
+                        onRefreshPermissions = ::refreshDeviceAndPermsAsync,
                         onRequestMic = {
                             launchRuntimePerm(Manifest.permission.RECORD_AUDIO)
                         },

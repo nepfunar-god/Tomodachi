@@ -57,6 +57,7 @@
         <package android:name="com.uptodown.installer" />
         <package android:name="com.apkmirror.helper.prod" />
         <package android:name="dev.zwander.installwithoptions" />
+        <package android:name="moe.shizuku.privileged.api" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

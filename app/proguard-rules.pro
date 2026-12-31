@@ -46,3 +46,9 @@
     public static int v(...);
     public static int d(...);
 }
+
+# Shizuku Binder IPC & AIDL interfaces
+-keep class rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }
+-dontwarn rikka.shizuku.**
+-dontwarn moe.shizuku.**

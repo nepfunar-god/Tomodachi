@@ -795,6 +795,7 @@ fun PermissionsScreen(
     onRequestAccessibility: () -> Unit,
     onOpenAppInfo: () -> Unit = {},
     onRequestOverlay: () -> Unit,
+    onRefreshPermissions: () -> Unit = {},
     onRequestMic: () -> Unit,
     onRequestNotifications: () -> Unit,
     onContinue: () -> Unit,
@@ -804,6 +805,7 @@ fun PermissionsScreen(
     val screenControlBuild = ai.skydive.agent.BuildConfig.ENABLE_SCREEN_CONTROL
     val context = LocalContext.current
     val app = context.applicationContext
+    val isAndroid16Plus = android.os.Build.VERSION.SDK_INT >= 36
     val oemHidesThreeDot = remember {
         ai.skydive.agent.permissions.PermissionChecker.isOemHidingRestrictedSettingsMenu()
     }
@@ -813,7 +815,135 @@ fun PermissionsScreen(
     val installedInstaller = remember(permissions.screenControl, permissions.floatingHelper) {
         ai.skydive.agent.permissions.PermissionChecker.findInstalledSessionInstaller(app)
     }
-    var showNoThreeDotFix by remember { mutableStateOf(oemHidesThreeDot) }
+    var showNoThreeDotFix by remember { mutableStateOf(oemHidesThreeDot || isAndroid16Plus) }
+    var advancedProtectionOn by remember(permissions) {
+        mutableStateOf(ai.skydive.agent.permissions.PermissionChecker.isAdvancedProtectionActive(app))
+    }
+    var shizukuState by remember {
+        mutableStateOf(ai.skydive.agent.permissions.ShizukuPermissionUnlocker.queryState(app))
+    }
+    var shizukuBusy by remember { mutableStateOf(false) }
+    var shizukuStatusMsg by remember { mutableStateOf<String?>(null) }
+    var pendingUnlockAfterAuth by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+
+    fun runShizukuUnlockNow() {
+        if (shizukuBusy) return
+        coroutineScope.launch {
+            shizukuBusy = true
+            shizukuStatusMsg = "Unlocking Display Over Other Apps & Screen Control via Shizuku…"
+            val outcome = ai.skydive.agent.permissions.ShizukuPermissionUnlocker.unlockAndEnableAll(app)
+            shizukuBusy = false
+            onRefreshPermissions()
+            when (outcome) {
+                is ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuUnlockOutcome.FullyEnabled -> {
+                    android.widget.Toast.makeText(
+                        context,
+                        "Screen Control & Display Over Other Apps enabled!",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    shizukuStatusMsg = "Both permissions enabled!"
+                }
+                is ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuUnlockOutcome.OverlayEnabledNeedsManualAccessibilityToggle -> {
+                    android.widget.Toast.makeText(
+                        context,
+                        "Overlay ON & Restriction Unlocked! Now switch Tomodachi Screen Control ON",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    shizukuStatusMsg = "Display Over Other Apps is ON & Restricted Settings unlocked! Now toggle Tomodachi Screen Control ON."
+                    onRequestAccessibility()
+                }
+                is ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuUnlockOutcome.BlockedByAdvancedProtection -> {
+                    advancedProtectionOn = true
+                    shizukuStatusMsg = "Turn OFF Advanced Protection in Security Settings first."
+                    ai.skydive.agent.permissions.PermissionChecker.openSecuritySettings(context)
+                }
+                is ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuUnlockOutcome.BlockedByOemPermissionMonitoring -> {
+                    shizukuStatusMsg = "Realme / ColorOS blocked ADB AppOps! Tap 'Dev Options' below → scroll to the very bottom → turn ON 'Disable permission monitoring' (or 'Disable system optimization'), then tap Unlock again."
+                }
+                is ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuUnlockOutcome.Error -> {
+                    shizukuStatusMsg = outcome.message
+                }
+            }
+        }
+    }
+
+    fun triggerShizukuUnlock() {
+        advancedProtectionOn = ai.skydive.agent.permissions.PermissionChecker.isAdvancedProtectionActive(app)
+        if (advancedProtectionOn) {
+            shizukuStatusMsg = "Turn OFF Android 17 Advanced Protection in Security Settings first — Android 17 blocks Accessibility while it is ON."
+            ai.skydive.agent.permissions.PermissionChecker.openSecuritySettings(context)
+            return
+        }
+        val latest = ai.skydive.agent.permissions.ShizukuPermissionUnlocker.queryState(app)
+        shizukuState = latest
+        when (latest) {
+            ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.NOT_INSTALLED,
+            ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.INSTALLED_NOT_RUNNING -> {
+                ai.skydive.agent.permissions.PermissionChecker.openOrInstallShizuku(context)
+                shizukuStatusMsg = "In Shizuku: pair via Wireless Debugging & tap Start (on Realme/OPPO: enable 'Disable permission monitoring' at bottom of Developer Options first). Then return here & tap Unlock!"
+            }
+            ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.RUNNING_NEEDS_PERMISSION -> {
+                pendingUnlockAfterAuth = true
+                runCatching {
+                    rikka.shizuku.Shizuku.requestPermission(
+                        ai.skydive.agent.permissions.ShizukuPermissionUnlocker.SHIZUKU_PERMISSION_REQUEST_CODE
+                    )
+                }.onFailure {
+                    pendingUnlockAfterAuth = false
+                    shizukuStatusMsg = "Open Shizuku and authorize Tomodachi, then tap Unlock again."
+                }
+            }
+            ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.READY -> {
+                runShizukuUnlockNow()
+            }
+        }
+    }
+
+    androidx.compose.runtime.DisposableEffect(screenControlBuild, lifecycleOwner) {
+        val lifecycleObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && screenControlBuild) {
+                advancedProtectionOn = ai.skydive.agent.permissions.PermissionChecker.isAdvancedProtectionActive(app)
+                shizukuState = ai.skydive.agent.permissions.ShizukuPermissionUnlocker.queryState(app)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+        val receivedListener = rikka.shizuku.Shizuku.OnBinderReceivedListener {
+            shizukuState = ai.skydive.agent.permissions.ShizukuPermissionUnlocker.queryState(app)
+        }
+        val deadListener = rikka.shizuku.Shizuku.OnBinderDeadListener {
+            shizukuState = ai.skydive.agent.permissions.ShizukuPermissionUnlocker.queryState(app)
+        }
+        val permListener = rikka.shizuku.Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.SHIZUKU_PERMISSION_REQUEST_CODE) {
+                shizukuState = ai.skydive.agent.permissions.ShizukuPermissionUnlocker.queryState(app)
+                if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED && pendingUnlockAfterAuth) {
+                    pendingUnlockAfterAuth = false
+                    runShizukuUnlockNow()
+                } else {
+                    pendingUnlockAfterAuth = false
+                    if (grantResult != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        shizukuStatusMsg = "Shizuku permission denied — tap Unlock again and choose Allow."
+                    }
+                }
+            }
+        }
+        if (screenControlBuild) {
+            runCatching { rikka.shizuku.Shizuku.addBinderReceivedListenerSticky(receivedListener) }
+            runCatching { rikka.shizuku.Shizuku.addBinderDeadListener(deadListener) }
+            runCatching { rikka.shizuku.Shizuku.addRequestPermissionResultListener(permListener) }
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+            if (screenControlBuild) {
+                runCatching { rikka.shizuku.Shizuku.removeBinderReceivedListener(receivedListener) }
+                runCatching { rikka.shizuku.Shizuku.removeBinderDeadListener(deadListener) }
+                runCatching { rikka.shizuku.Shizuku.removeRequestPermissionResultListener(permListener) }
+            }
+        }
+    }
+
     LaunchedEffect(app) {
         val character = withContext(Dispatchers.IO) { AgentPrefs.getJarvisCharacter(app) }
         JarvisRobotView.warmCharacter(app, character)
@@ -912,19 +1042,58 @@ fun PermissionsScreen(
             Spacer(modifier = Modifier.height(18.dp))
 
             if (screenControlBuild) {
+                if (advancedProtectionOn && (!permissions.screenControl || !permissions.floatingHelper)) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.65f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Android 17 Advanced Protection is ON",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = "Android 17 blocks Screen Control & Overlay for non-Play apps while Advanced Protection is active. Turn OFF Advanced Protection in Security Settings first.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.pressBounce {
+                                    ai.skydive.agent.permissions.PermissionChecker.openSecuritySettings(context)
+                                }
+                            ) {
+                                Text(
+                                    text = "Open Security Settings",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onError,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
                     (!permissions.screenControl || !permissions.floatingHelper)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (highlightRestrictedUnlock || needsAppInfoStepNext) {
+                        color = if (highlightRestrictedUnlock || needsAppInfoStepNext || isAndroid16Plus) {
                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
                         } else {
                             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                         },
                         border = BorderStroke(
                             1.dp,
-                            if (highlightRestrictedUnlock || needsAppInfoStepNext) {
+                            if (highlightRestrictedUnlock || needsAppInfoStepNext || isAndroid16Plus) {
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                             } else {
                                 MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
@@ -948,47 +1117,56 @@ fun PermissionsScreen(
                                 )
                                 Text(
                                     text = when {
-                                        showNoThreeDotFix && oemHidesThreeDot -> "OnePlus / OPPO / Realme (Android 15+): ⋮ Removed"
-                                        showNoThreeDotFix -> "No ⋮ 'Allow Restricted' Option? 1-Min Fix"
+                                        (isAndroid16Plus || showNoThreeDotFix) && isAndroid16Plus ->
+                                            "Android 16/17 & Realme UI Fix (1-Tap Shizuku)"
+                                        showNoThreeDotFix ->
+                                            "OnePlus / OPPO / Realme: 1-Tap Shizuku Unlock"
                                         needsAppInfoStepNext -> "Step 1 Done! Now Unlock in App Info (⋮)"
                                         highlightRestrictedUnlock -> "Blocked ('App was denied access')?"
-                                        else -> "Greyed out or blocked on Android 13–16?"
+                                        else -> "Greyed out or blocked on Android 13–17?"
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            if (showNoThreeDotFix) {
+                            if (showNoThreeDotFix || isAndroid16Plus) {
                                 Text(
-                                    text = "OxygenOS 15 / ColorOS 15 hides 'Allow restricted settings' for APKs installed from Chrome/Files (updating over an old copy keeps the block). Fix without PC: 1) Install free SAI from Play Store, 2) Uninstall this Tomodachi copy, 3) Install Tomodachi.apk from Downloads inside SAI.",
+                                    text = "Fastest on Android 17 / Realme GT 6T (No PC): 1) In Dev Options, turn ON Wireless debugging + bottom toggle 'Disable permission monitoring' (or 'Disable system optimization'). 2) Install & Start free Shizuku from Play Store. 3) Tap '1-Tap Enable' below!\n\nManual check: Open phone Settings from Home Screen by hand (not via in-app shortcut) → Apps → App management → Tomodachi → ⋮ → Allow restricted settings (with Advanced Protection OFF).",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val shizukuBtnLabel = when {
+                                    shizukuBusy -> "Unlocking Permissions…"
+                                    shizukuState == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.READY ->
+                                        "⚡ 1-Tap Enable Overlay & Screen Control"
+                                    shizukuState == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.RUNNING_NEEDS_PERMISSION ->
+                                        "⚡ Authorize Shizuku & Enable Both"
+                                    shizukuState == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.INSTALLED_NOT_RUNNING ->
+                                        "1. Open Shizuku & Tap Start"
+                                    else -> "1. Get Free Shizuku (Play Store)"
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .pressBounce(onClick = ::triggerShizukuUnlock)
+                                ) {
+                                    Text(
+                                        text = shizukuBtnLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                    )
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(999.dp),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .pressBounce {
-                                                    ai.skydive.agent.permissions.PermissionChecker
-                                                        .openOrInstallSessionInstaller(context, "com.mtv.sai")
-                                                }
-                                        ) {
-                                            Text(
-                                                text = if (installedInstaller != null) "Open APK Installer" else "1. Get SAI (Play Store)",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                                textAlign = TextAlign.Center,
-                                                maxLines = 1,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                                            )
-                                        }
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
                                             color = MaterialTheme.colorScheme.surface,
@@ -997,17 +1175,26 @@ fun PermissionsScreen(
                                                 .weight(1f)
                                                 .pressBounce {
                                                     ai.skydive.agent.permissions.PermissionChecker
-                                                        .openAppInfoForCleanUninstall(context)
+                                                        .openDeveloperOptions(context)
                                                 }
                                         ) {
                                             Text(
-                                                text = "2. Uninstall Old Copy",
+                                                text = "Dev Options (Realme Toggle)",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.primary,
                                                 textAlign = TextAlign.Center,
                                                 maxLines = 1,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
                                             )
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                ai.skydive.agent.permissions.PermissionChecker
+                                                    .openSecuritySettings(context)
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("Security (Adv. Protection)", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                         }
                                     }
                                     Row(
@@ -1015,17 +1202,38 @@ fun PermissionsScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         TextButton(
-                                            onClick = onOpenAppInfo,
+                                            onClick = {
+                                                ai.skydive.agent.permissions.PermissionChecker
+                                                    .openOrInstallSessionInstaller(context, "com.mtv.sai")
+                                            },
                                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                                         ) {
-                                            Text("Try App Info (⋮)", style = MaterialTheme.typography.labelMedium)
+                                            Text(
+                                                if (installedInstaller != null) "Open SAI" else "SAI (Android 15)",
+                                                style = MaterialTheme.typography.labelMedium
+                                            )
                                         }
                                         TextButton(
                                             onClick = { showRestrictedGuide = true },
                                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                                         ) {
-                                            Text("All Methods →", style = MaterialTheme.typography.labelMedium)
+                                            Text("Guide →", style = MaterialTheme.typography.labelMedium)
                                         }
+                                    }
+                                }
+                                if (shizukuStatusMsg != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = shizukuStatusMsg.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(10.dp)
+                                        )
                                     }
                                 }
                             } else {
@@ -1127,8 +1335,14 @@ fun PermissionsScreen(
         val ctaText = when {
             ready && showOnboardingStep -> "Open App"
             ready -> "Done"
-            needsAppInfoStepNext && showNoThreeDotFix && restrictedSideload ->
-                if (installedInstaller != null) "Open APK Installer (Fix Block)" else "1. Get SAI Installer (Fix Block)"
+            needsAppInfoStepNext && (isAndroid16Plus || (showNoThreeDotFix && restrictedSideload)) -> when {
+                shizukuBusy -> "Unlocking…"
+                shizukuState == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.READY ->
+                    "⚡ 1-Tap Enable Both (Shizuku)"
+                shizukuState == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.RUNNING_NEEDS_PERMISSION ->
+                    "Authorize Shizuku & Enable"
+                else -> "Fix Block with Shizuku"
+            }
             needsAppInfoStepNext -> "Step 2: Unlock in App Info (⋮)"
             else -> {
                 val next = permissions.missingCoreLabels.firstOrNull() ?: "Permissions"
@@ -1136,10 +1350,8 @@ fun PermissionsScreen(
             }
         }
         val nextMissingAction: () -> Unit = when {
-            needsAppInfoStepNext && showNoThreeDotFix && restrictedSideload -> ({
-                ai.skydive.agent.permissions.PermissionChecker
-                    .openOrInstallSessionInstaller(context, "com.mtv.sai")
-            })
+            needsAppInfoStepNext && (isAndroid16Plus || (showNoThreeDotFix && restrictedSideload)) ->
+                ::triggerShizukuUnlock
             needsAppInfoStepNext -> onOpenAppInfo
             screenControlBuild && !permissions.screenControl -> onRequestAccessibility
             screenControlBuild && !permissions.floatingHelper -> onRequestOverlay
@@ -6155,10 +6367,13 @@ fun RestrictedSettingsGuideDialog(
 ) {
     val context = LocalContext.current
     var showPowerUserTab by remember {
-        mutableStateOf(ai.skydive.agent.permissions.PermissionChecker.isOemHidingRestrictedSettingsMenu())
+        mutableStateOf(
+            android.os.Build.VERSION.SDK_INT >= 36 ||
+                ai.skydive.agent.permissions.PermissionChecker.isOemHidingRestrictedSettingsMenu()
+        )
     }
     var copiedAdb by remember { mutableStateOf(false) }
-    val adbCmd = "adb install -r -t Tomodachi-v${ai.skydive.agent.BuildConfig.VERSION_NAME}.apk"
+    val adbCmd = "adb shell appops set ${context.packageName} ACCESS_RESTRICTED_SETTINGS allow && adb shell appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow"
 
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
@@ -6328,33 +6543,33 @@ fun RestrictedSettingsGuideDialog(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("Option A · No-PC Fix (OnePlus / OPPO / Realme Android 15/16)", style = MaterialTheme.typography.labelLarge)
+                            Text("Option A · 1-Tap Shizuku Unlock (Android 16/17 & Realme GT 6T / ColorOS — No PC)", style = MaterialTheme.typography.labelLarge)
                             Text(
-                                "1. Install 'SAI (Split APKs Installer)' or 'APK Installer by Uptodown' from Google Play Store.\n2. Uninstall this Chrome-installed Tomodachi copy first (updating on top keeps Chrome's restriction!).\n3. Open SAI → Install APKs → select Tomodachi.apk from Downloads → Screen Control & Overlay turn ON immediately!",
+                                "Android 16/17 closed the SAI workaround. Use Shizuku (Wireless Debugging) for a 1-tap unlock:\n1. Developer options → turn ON Wireless debugging + bottom toggle 'Disable permission monitoring' (or 'Disable system optimization').\n2. Install & Start free Shizuku from Google Play.\n3. Return to Tomodachi → tap '⚡ 1-Tap Enable Overlay & Screen Control'!",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             TextButton(
                                 onClick = {
                                     ai.skydive.agent.permissions.PermissionChecker
-                                        .openOrInstallSessionInstaller(context, "com.mtv.sai")
+                                        .openOrInstallShizuku(context)
                                 },
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                            ) { Text("1. Get / Open SAI (Play Store)") }
+                            ) { Text("1. Get / Open Shizuku (Play Store)") }
                             TextButton(
                                 onClick = {
                                     ai.skydive.agent.permissions.PermissionChecker
-                                        .openOrInstallSessionInstaller(context, "com.uptodown.installer")
+                                        .openDeveloperOptions(context)
                                 },
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                            ) { Text("Alt: Uptodown Installer (Play Store)") }
+                            ) { Text("Open Developer Options (Disable Permission Monitoring)") }
                             TextButton(
                                 onClick = {
                                     ai.skydive.agent.permissions.PermissionChecker
-                                        .openAppInfoForCleanUninstall(context)
+                                        .openSecuritySettings(context)
                                 },
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                            ) { Text("2. App Info → Uninstall Old Copy") }
+                            ) { Text("Check Security → Turn OFF Advanced Protection") }
                         }
                     }
                     Surface(
@@ -6366,9 +6581,33 @@ fun RestrictedSettingsGuideDialog(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("Option B · Install via ADB (No Restriction)", style = MaterialTheme.typography.labelLarge)
+                            Text("Option B · Manual Home-Screen Settings (Android 16/17)", style = MaterialTheme.typography.labelLarge)
                             Text(
-                                "Developer ADB installs aren't flagged by Android 13+ Restricted Settings. Rooted / Shizuku users can alternatively install via 'Install With Options' with 'Allow Restricted Settings' enabled:",
+                                "Android 17 hides 'Allow restricted settings' when App Info is opened from another app's shortcut. Turn OFF Advanced Protection (Security settings), close Tomodachi, open Settings manually from your Home Screen → Apps → App management → Tomodachi → ⋮ → Allow restricted settings. On Realme/OPPO/OnePlus, also turn OFF Phone Manager → Utilities → Block suspicious app activities so it stays ON.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(
+                                onClick = {
+                                    ai.skydive.agent.permissions.PermissionChecker
+                                        .openOrInstallSessionInstaller(context, "com.mtv.sai")
+                                },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) { Text("Android 15 Legacy: Get / Open SAI (Play Store)") }
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = SoftGreen.copy(alpha = 0.12f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("Option C · PC / Local ADB (AppOps Unlock)", style = MaterialTheme.typography.labelLarge, color = SoftGreen)
+                            Text(
+                                "Unlocks Restricted Settings & Display Over Other Apps directly via ADB or Root (on Realme, enable 'Disable permission monitoring' first):",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -6387,30 +6626,13 @@ fun RestrictedSettingsGuideDialog(
                             TextButton(
                                 onClick = {
                                     val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("ADB Install", adbCmd))
+                                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("ADB Unlock", adbCmd))
                                     copiedAdb = true
                                 },
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                             ) {
                                 Text(if (copiedAdb) "Copied command ✓" else "Copy ADB Command")
                             }
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = SoftGreen.copy(alpha = 0.12f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text("Option C · Play-Safe Voice Edition", style = MaterialTheme.typography.labelLarge, color = SoftGreen)
-                            Text(
-                                "Install the Voice-only edition (or publish via Google Play) — uses zero Accessibility permissions, so Android never blocks it.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
@@ -6422,10 +6644,10 @@ fun RestrictedSettingsGuideDialog(
                     onClick = {
                         onDismiss()
                         ai.skydive.agent.permissions.PermissionChecker
-                            .openOrInstallSessionInstaller(context, "com.mtv.sai")
+                            .openOrInstallShizuku(context)
                     }
                 ) {
-                    Text("Get / Open SAI")
+                    Text("Get / Open Shizuku")
                 }
             } else if (alreadyTriggeredDenied) {
                 TextButton(onClick = { onDismiss(); onOpenAppInfo() }) {

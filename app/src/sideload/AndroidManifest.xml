@@ -48,6 +48,15 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/skydive_accessibility_config" />
         </service>
+
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"
+            tools:ignore="ExportedContentProvider" />
     </application>
 
 </manifest>

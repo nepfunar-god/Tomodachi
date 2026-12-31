@@ -98,6 +98,38 @@ class PermissionsAndUpdateTest {
     }
 
     @Test
+    fun mergesEnabledAccessibilityServicesWithoutClobberingExisting() {
+        val target = "ai.skydive.agent/ai.skydive.agent.accessibility.SkydiveAccessibilityService"
+        val shortTarget = "ai.skydive.agent/.accessibility.SkydiveAccessibilityService"
+        assertEquals(
+            target,
+            ai.skydive.agent.permissions.ShizukuPermissionUnlocker.mergeEnabledAccessibilityServices(null, target)
+        )
+        assertEquals(
+            target,
+            ai.skydive.agent.permissions.ShizukuPermissionUnlocker.mergeEnabledAccessibilityServices("", target)
+        )
+        assertEquals(
+            target,
+            ai.skydive.agent.permissions.ShizukuPermissionUnlocker.mergeEnabledAccessibilityServices("null", target)
+        )
+        assertEquals(
+            "com.franco.kernel/com.franco.A11y:com.microsoft.appmanager/com.ms.A11y:$target",
+            ai.skydive.agent.permissions.ShizukuPermissionUnlocker.mergeEnabledAccessibilityServices(
+                "com.franco.kernel/com.franco.A11y:com.microsoft.appmanager/com.ms.A11y",
+                target
+            )
+        )
+        assertEquals(
+            "com.franco.kernel/com.franco.A11y:$target",
+            ai.skydive.agent.permissions.ShizukuPermissionUnlocker.mergeEnabledAccessibilityServices(
+                "com.franco.kernel/com.franco.A11y:$shortTarget",
+                target
+            )
+        )
+    }
+
+    @Test
     fun appUpdateCheckerComparesSemverAndParsesGithubRelease() {
         assertTrue(AppUpdateChecker.isNewerVersion("v4.7.1", "4.7.0"))
         assertTrue(AppUpdateChecker.isNewerVersion("4.8.0", "4.7.0"))
