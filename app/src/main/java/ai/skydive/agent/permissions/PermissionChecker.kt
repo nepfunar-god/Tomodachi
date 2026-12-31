@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import ai.skydive.agent.accessibility.SkydiveAccessibilityService
 import ai.skydive.agent.overlay.OverlayService
@@ -58,6 +59,18 @@ object PermissionChecker {
 
     private const val EXTRA_FRAGMENT_ARG_KEY = ":settings:fragment_args_key"
     private const val EXTRA_SHOW_FRAGMENT_ARGS = ":settings:show_fragment_args"
+
+    val SESSION_INSTALLER_PACKAGES = listOf(
+        "com.mtv.sai",
+        "pro.mtv.sai",
+        "com.uptodown.installer",
+        "com.apkmirror.helper.prod",
+        "dev.zwander.installwithoptions"
+    )
+    private val UNRESTRICTED_INSTALLERS = SESSION_INSTALLER_PACKAGES.toSet() + setOf(
+        "com.android.vending",
+        "com.android.shell"
+    )
 
     fun checkAll(context: Context): SkydivePermissionsState = SkydivePermissionsState(
         allFilesAndMedia = false,
@@ -131,10 +144,82 @@ object PermissionChecker {
         }
         return runCatching {
             val info = context.packageManager.getInstallSourceInfo(context.packageName)
-            info.initiatingPackageName != "com.android.vending" &&
-                info.installingPackageName != "com.android.vending" &&
-                info.packageSource != android.content.pm.PackageInstaller.PACKAGE_SOURCE_STORE
+            val initiating = info.initiatingPackageName
+            val installing = info.installingPackageName
+            if (info.packageSource == android.content.pm.PackageInstaller.PACKAGE_SOURCE_STORE) {
+                return@runCatching false
+            }
+            if (initiating == null && installing == null) {
+                return@runCatching false
+            }
+            val flaggedFileSource = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                (info.packageSource == android.content.pm.PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE ||
+                    info.packageSource == android.content.pm.PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE)
+            if (!flaggedFileSource && (installing in UNRESTRICTED_INSTALLERS || initiating in UNRESTRICTED_INSTALLERS)) {
+                return@runCatching false
+            }
+            true
         }.getOrDefault(true)
+    }
+
+    fun isOemHidingRestrictedSettingsMenu(
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        manufacturer: String = Build.MANUFACTURER.orEmpty(),
+        brand: String = Build.BRAND.orEmpty()
+    ): Boolean {
+        if (sdkInt < 35) return false
+        val combined = "$manufacturer $brand".lowercase()
+        return combined.contains("oneplus") ||
+            combined.contains("oppo") ||
+            combined.contains("realme")
+    }
+
+    fun findInstalledSessionInstaller(context: Context): String? {
+        for (pkg in SESSION_INSTALLER_PACKAGES) {
+            val launch = runCatching { context.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
+            if (launch != null) return pkg
+        }
+        return null
+    }
+
+    fun openOrInstallSessionInstaller(context: Context, preferredPkg: String = "com.mtv.sai") {
+        pauseOverlayForSystemSettings(context)
+        val launchPkg = when {
+            runCatching { context.packageManager.getLaunchIntentForPackage(preferredPkg) }.getOrNull() != null -> preferredPkg
+            preferredPkg == "com.mtv.sai" -> findInstalledSessionInstaller(context)
+            else -> null
+        }
+        if (launchPkg != null) {
+            val launchIntent = runCatching { context.packageManager.getLaunchIntentForPackage(launchPkg) }.getOrNull()
+            if (launchIntent != null) {
+                launchIntent.forContext(context)
+                Toast.makeText(
+                    context,
+                    "Select Tomodachi.apk from Downloads to install without restriction",
+                    Toast.LENGTH_LONG
+                ).show()
+                runCatching { context.startActivity(launchIntent) }
+                return
+            }
+        }
+        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$preferredPkg"))
+            .forContext(context)
+        runCatching { context.startActivity(marketIntent) }.onFailure {
+            val webIntent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://play.google.com/store/apps/details?id=$preferredPkg")
+            ).forContext(context)
+            runCatching { context.startActivity(webIntent) }
+        }
+    }
+
+    fun openAppInfoForCleanUninstall(context: Context) {
+        Toast.makeText(
+            context,
+            "Tap Uninstall here first to clear Chrome's restriction, then install Tomodachi.apk inside SAI / APK Installer",
+            Toast.LENGTH_LONG
+        ).show()
+        openAppInfoSettings(context)
     }
 
     /**

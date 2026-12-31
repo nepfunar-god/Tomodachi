@@ -802,7 +802,18 @@ fun PermissionsScreen(
 ) {
     var showRestrictedGuide by remember { mutableStateOf(false) }
     val screenControlBuild = ai.skydive.agent.BuildConfig.ENABLE_SCREEN_CONTROL
-    val app = LocalContext.current.applicationContext
+    val context = LocalContext.current
+    val app = context.applicationContext
+    val oemHidesThreeDot = remember {
+        ai.skydive.agent.permissions.PermissionChecker.isOemHidingRestrictedSettingsMenu()
+    }
+    val restrictedSideload = remember(permissions.screenControl, permissions.floatingHelper) {
+        ai.skydive.agent.permissions.PermissionChecker.isRestrictedSideloadInstall(app)
+    }
+    val installedInstaller = remember(permissions.screenControl, permissions.floatingHelper) {
+        ai.skydive.agent.permissions.PermissionChecker.findInstalledSessionInstaller(app)
+    }
+    var showNoThreeDotFix by remember { mutableStateOf(oemHidesThreeDot) }
     LaunchedEffect(app) {
         val character = withContext(Dispatchers.IO) { AgentPrefs.getJarvisCharacter(app) }
         JarvisRobotView.warmCharacter(app, character)
@@ -937,6 +948,8 @@ fun PermissionsScreen(
                                 )
                                 Text(
                                     text = when {
+                                        showNoThreeDotFix && oemHidesThreeDot -> "OnePlus / OPPO / Realme (Android 15+): ⋮ Removed"
+                                        showNoThreeDotFix -> "No ⋮ 'Allow Restricted' Option? 1-Min Fix"
                                         needsAppInfoStepNext -> "Step 1 Done! Now Unlock in App Info (⋮)"
                                         highlightRestrictedUnlock -> "Blocked ('App was denied access')?"
                                         else -> "Greyed out or blocked on Android 13–16?"
@@ -945,36 +958,114 @@ fun PermissionsScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Text(
-                                text = if (needsAppInfoStepNext) {
-                                    "Android showed 'App was denied access' because this APK was installed outside Play Store. Tap 'Unlock in App Info (⋮)' below → tap top-right ⋮ (or inside Permissions → ⋮) → 'Allow restricted settings' → PIN/Fingerprint. That unlocks BOTH Screen Control & Floating Overlay!"
-                                } else {
-                                    "1. Tap Screen Control → tap Tomodachi Screen Control once (shows 'Restricted setting' or 'App was denied access'). 2. Tap Unlock in App Info (⋮) → top-right ⋮ → Allow restricted settings. 3. Return & switch ON."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.pressBounce(onClick = onOpenAppInfo)
-                                ) {
-                                    Text(
-                                        text = "Unlock in App Info (⋮)",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                    )
+                            if (showNoThreeDotFix) {
+                                Text(
+                                    text = "OxygenOS 15 / ColorOS 15 hides 'Allow restricted settings' for APKs installed from Chrome/Files (updating over an old copy keeps the block). Fix without PC: 1) Install free SAI from Play Store, 2) Uninstall this Tomodachi copy, 3) Install Tomodachi.apk from Downloads inside SAI.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .pressBounce {
+                                                    ai.skydive.agent.permissions.PermissionChecker
+                                                        .openOrInstallSessionInstaller(context, "com.mtv.sai")
+                                                }
+                                        ) {
+                                            Text(
+                                                text = if (installedInstaller != null) "Open APK Installer" else "1. Get SAI (Play Store)",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .pressBounce {
+                                                    ai.skydive.agent.permissions.PermissionChecker
+                                                        .openAppInfoForCleanUninstall(context)
+                                                }
+                                        ) {
+                                            Text(
+                                                text = "2. Uninstall Old Copy",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        TextButton(
+                                            onClick = onOpenAppInfo,
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("Try App Info (⋮)", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                        TextButton(
+                                            onClick = { showRestrictedGuide = true },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("All Methods →", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
                                 }
-                                TextButton(
-                                    onClick = { showRestrictedGuide = true },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            } else {
+                                Text(
+                                    text = if (needsAppInfoStepNext) {
+                                        "Android showed 'App was denied access' because this APK was installed outside Play Store. Tap 'Unlock in App Info (⋮)' below → tap top-right ⋮ (or inside Permissions → ⋮) → 'Allow restricted settings' → PIN/Fingerprint. That unlocks BOTH Screen Control & Floating Overlay!"
+                                    } else {
+                                        "1. Tap Screen Control → tap Tomodachi Screen Control once (shows 'Restricted setting' or 'App was denied access'). 2. Tap Unlock in App Info (⋮) → top-right ⋮ → Allow restricted settings. 3. Return & switch ON."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Full Unlock Guide →", style = MaterialTheme.typography.labelMedium)
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.pressBounce(onClick = onOpenAppInfo)
+                                    ) {
+                                        Text(
+                                            text = "Unlock in App Info (⋮)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { showNoThreeDotFix = true },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    ) {
+                                        Text("No ⋮ menu?", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    TextButton(
+                                        onClick = { showRestrictedGuide = true },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    ) {
+                                        Text("Guide →", style = MaterialTheme.typography.labelMedium)
+                                    }
                                 }
                             }
                         }
@@ -1036,6 +1127,8 @@ fun PermissionsScreen(
         val ctaText = when {
             ready && showOnboardingStep -> "Open App"
             ready -> "Done"
+            needsAppInfoStepNext && showNoThreeDotFix && restrictedSideload ->
+                if (installedInstaller != null) "Open APK Installer (Fix Block)" else "1. Get SAI Installer (Fix Block)"
             needsAppInfoStepNext -> "Step 2: Unlock in App Info (⋮)"
             else -> {
                 val next = permissions.missingCoreLabels.firstOrNull() ?: "Permissions"
@@ -1043,6 +1136,10 @@ fun PermissionsScreen(
             }
         }
         val nextMissingAction: () -> Unit = when {
+            needsAppInfoStepNext && showNoThreeDotFix && restrictedSideload -> ({
+                ai.skydive.agent.permissions.PermissionChecker
+                    .openOrInstallSessionInstaller(context, "com.mtv.sai")
+            })
             needsAppInfoStepNext -> onOpenAppInfo
             screenControlBuild && !permissions.screenControl -> onRequestAccessibility
             screenControlBuild && !permissions.floatingHelper -> onRequestOverlay
@@ -1073,10 +1170,10 @@ fun PermissionsScreen(
                     )
                 }
             }
-            if (showOnboardingStep && !ready) {
+            if (!ready) {
                 TextButton(onClick = onSkip) {
                     Text(
-                        text = "Skip for now",
+                        text = "Continue with Voice & AI (Skip Screen Control)",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -6057,7 +6154,9 @@ fun RestrictedSettingsGuideDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var showPowerUserTab by remember { mutableStateOf(false) }
+    var showPowerUserTab by remember {
+        mutableStateOf(ai.skydive.agent.permissions.PermissionChecker.isOemHidingRestrictedSettingsMenu())
+    }
     var copiedAdb by remember { mutableStateOf(false) }
     val adbCmd = "adb install -r -t Tomodachi-v${ai.skydive.agent.BuildConfig.VERSION_NAME}.apk"
 
@@ -6108,7 +6207,7 @@ fun RestrictedSettingsGuideDialog(
                         modifier = Modifier.weight(1f).pressBounce { showPowerUserTab = true }
                     ) {
                         Text(
-                            "Zero Restriction",
+                            "No ⋮ Menu Fix",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (showPowerUserTab) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -6229,12 +6328,33 @@ fun RestrictedSettingsGuideDialog(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("Option A · Android 15/16 (If ⋮ is completely hidden)", style = MaterialTheme.typography.labelLarge)
+                            Text("Option A · No-PC Fix (OnePlus / OPPO / Realme Android 15/16)", style = MaterialTheme.typography.labelLarge)
                             Text(
-                                "On some OnePlus, Oppo, Realme, Vivo & Xiaomi Android 15/16 phones, raw APK installs hide the ⋮ button. Uninstall Tomodachi, install 'APKMirror Installer' or 'SAI (Split APKs Installer)' from Google Play, then install the Tomodachi APK through it — Android unlocks Screen Control cleanly!",
+                                "1. Install 'SAI (Split APKs Installer)' or 'APK Installer by Uptodown' from Google Play Store.\n2. Uninstall this Chrome-installed Tomodachi copy first (updating on top keeps Chrome's restriction!).\n3. Open SAI → Install APKs → select Tomodachi.apk from Downloads → Screen Control & Overlay turn ON immediately!",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            TextButton(
+                                onClick = {
+                                    ai.skydive.agent.permissions.PermissionChecker
+                                        .openOrInstallSessionInstaller(context, "com.mtv.sai")
+                                },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) { Text("1. Get / Open SAI (Play Store)") }
+                            TextButton(
+                                onClick = {
+                                    ai.skydive.agent.permissions.PermissionChecker
+                                        .openOrInstallSessionInstaller(context, "com.uptodown.installer")
+                                },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) { Text("Alt: Uptodown Installer (Play Store)") }
+                            TextButton(
+                                onClick = {
+                                    ai.skydive.agent.permissions.PermissionChecker
+                                        .openAppInfoForCleanUninstall(context)
+                                },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) { Text("2. App Info → Uninstall Old Copy") }
                         }
                     }
                     Surface(
@@ -6248,7 +6368,7 @@ fun RestrictedSettingsGuideDialog(
                         ) {
                             Text("Option B · Install via ADB (No Restriction)", style = MaterialTheme.typography.labelLarge)
                             Text(
-                                "Developer ADB installs aren't flagged by Android 13+ Restricted Settings:",
+                                "Developer ADB installs aren't flagged by Android 13+ Restricted Settings. Rooted / Shizuku users can alternatively install via 'Install With Options' with 'Allow Restricted Settings' enabled:",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -6297,7 +6417,17 @@ fun RestrictedSettingsGuideDialog(
             }
         },
         confirmButton = {
-            if (alreadyTriggeredDenied) {
+            if (showPowerUserTab) {
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        ai.skydive.agent.permissions.PermissionChecker
+                            .openOrInstallSessionInstaller(context, "com.mtv.sai")
+                    }
+                ) {
+                    Text("Get / Open SAI")
+                }
+            } else if (alreadyTriggeredDenied) {
                 TextButton(onClick = { onDismiss(); onOpenAppInfo() }) {
                     Text("Open App Info (⋮)")
                 }

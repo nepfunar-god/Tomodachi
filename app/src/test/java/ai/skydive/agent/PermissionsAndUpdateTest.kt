@@ -88,6 +88,16 @@ class PermissionsAndUpdateTest {
     }
 
     @Test
+    fun detectsColorOsAndOxygenOs15MissingRestrictedMenu() {
+        assertTrue(PermissionChecker.isOemHidingRestrictedSettingsMenu(35, "OnePlus", "OnePlus"))
+        assertTrue(PermissionChecker.isOemHidingRestrictedSettingsMenu(36, "OPPO", "OPPO"))
+        assertTrue(PermissionChecker.isOemHidingRestrictedSettingsMenu(35, "realme", "realme"))
+        assertFalse(PermissionChecker.isOemHidingRestrictedSettingsMenu(34, "OnePlus", "OnePlus"))
+        assertFalse(PermissionChecker.isOemHidingRestrictedSettingsMenu(35, "Google", "google"))
+        assertFalse(PermissionChecker.isOemHidingRestrictedSettingsMenu(35, "samsung", "samsung"))
+    }
+
+    @Test
     fun appUpdateCheckerComparesSemverAndParsesGithubRelease() {
         assertTrue(AppUpdateChecker.isNewerVersion("v4.7.1", "4.7.0"))
         assertTrue(AppUpdateChecker.isNewerVersion("4.8.0", "4.7.0"))
