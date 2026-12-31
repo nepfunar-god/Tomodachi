@@ -65,9 +65,12 @@ object ImageToolsHub {
         script: String = "auto"
     ): OcrExtractionResult {
         val svc = SkydiveAccessibilityService.instance
-            ?: throw IllegalStateException("Turn on Screen Control in Permissions to capture screen text.")
-        val shot = svc.captureScreenJpeg(maxWidth = 1080, quality = 85, reuseIfFreshMs = 1500L)
+        val shot = svc?.captureScreenJpeg(maxWidth = 1080, quality = 85, reuseIfFreshMs = 1500L)
+            ?: ai.skydive.agent.vision.ScreenShareSessionHub.captureJpegFile(context, quality = 85)
             ?: run {
+                if (svc == null) {
+                    throw IllegalStateException("Turn on Direct Screen Share (No Shizuku) or Screen Control in Permissions to capture screen text.")
+                }
                 val code = svc.lastScreenshotErrorCode
                 val reason = if (code != 0) " (error code $code)" else ""
                 throw IllegalStateException("Couldn't capture the live screen right now$reason — wait a second and try again.")

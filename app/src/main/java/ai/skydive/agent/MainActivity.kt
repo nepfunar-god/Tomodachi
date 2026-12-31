@@ -104,9 +104,9 @@ class MainActivity : ComponentActivity() {
             ) &&
             Settings.canDrawOverlays(applicationContext)
 
-    // Sideload builds never show Android's opaque square PiP rectangle box — always use the
-    // transparent circular Crystal Medallion overlay (or clean call notification if overlay is off).
-    private fun shouldUseLiveCallPip(): Boolean = !BuildConfig.ENABLE_SCREEN_CONTROL && !isOverlayHudAvailable()
+    // Use transparent circular Crystal Medallion overlay when granted; otherwise fall back to
+    // native Android Picture-in-Picture (works on Android 17 with zero Shizuku / zero overlay perm).
+    private fun shouldUseLiveCallPip(): Boolean = !isOverlayHudAvailable()
 
     private fun startOverlayIfAllowed() {
         if (isOverlayHudAvailable()) {
@@ -118,20 +118,29 @@ class MainActivity : ComponentActivity() {
     private fun buildLiveCallPipParams(autoEnter: Boolean): android.app.PictureInPictureParams {
         val builder = android.app.PictureInPictureParams.Builder()
             .setAspectRatio(android.util.Rational(1, 1))
+        fun action(reqCode: Int, id: String, label: String, icon: Int): android.app.RemoteAction {
+            val intent = Intent(this, ai.skydive.agent.service.CallActionReceiver::class.java)
+                .setAction("ai.skydive.agent.$id")
+            val pending = android.app.PendingIntent.getBroadcast(
+                this, reqCode, intent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            return android.app.RemoteAction(
+                android.graphics.drawable.Icon.createWithResource(this, icon),
+                label, label, pending
+            )
+        }
         if (McpState.isInLiveCall.value) {
-            fun action(id: String, label: String, icon: Int): android.app.RemoteAction {
-                val intent = Intent(this, ai.skydive.agent.service.CallActionReceiver::class.java)
-                    .setAction("ai.skydive.agent.$id")
-                val pending = android.app.PendingIntent.getBroadcast(
-                    this, 0, intent, android.app.PendingIntent.FLAG_IMMUTABLE)
-                return android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this, icon),
-                    label, label, pending)
-            }
             val muted = McpState.callMuted.value
             builder.setActions(listOf(
-                action("MUTE", if (muted) "Unmute" else "Mute",
+                action(101, "MUTE", if (muted) "Unmute" else "Mute",
                     if (muted) android.R.drawable.ic_btn_speak_now else android.R.drawable.ic_lock_silent_mode),
-                action("END", "End call", android.R.drawable.ic_menu_close_clear_cancel)
+                action(102, "END", "End call", android.R.drawable.ic_menu_close_clear_cancel)
+            ))
+        } else {
+            builder.setActions(listOf(
+                action(103, "START", "Talk", android.R.drawable.ic_btn_speak_now),
+                action(104, "OCR", "Scan", android.R.drawable.ic_menu_view)
             ))
         }
         val decor = window?.decorView
@@ -149,10 +158,30 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun syncPipAutoEnter(liveCallActive: Boolean) {
-        if (BuildConfig.ENABLE_SCREEN_CONTROL) return
-        val allowAutoEnter = liveCallActive && shouldUseLiveCallPip()
+        val pipPreferred = !BuildConfig.ENABLE_SCREEN_CONTROL ||
+            AgentPrefs.isPipFloatingPreferred(applicationContext) ||
+            ai.skydive.agent.vision.ScreenShareSessionHub.isActive()
+        val allowAutoEnter = (liveCallActive || pipPreferred) && shouldUseLiveCallPip()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || isInPictureInPictureMode) {
             runCatching { setPictureInPictureParams(buildLiveCallPipParams(autoEnter = allowAutoEnter)) }
+        }
+    }
+
+    private fun floatCompanionNow() {
+        if (isInPictureInPictureMode || isFinishing) return
+        if (isOverlayHudAvailable()) {
+            OverlayService.start(applicationContext)
+            moveTaskToBack(true)
+            return
+        }
+        AgentPrefs.setPipFloatingPreferred(applicationContext, true)
+        val entered = runCatching { enterPictureInPictureMode(buildLiveCallPipParams(false)) }.getOrDefault(false)
+        if (!entered) {
+            android.widget.Toast.makeText(
+                this,
+                "Allow Picture-in-picture in App info to float Tomodachi over other apps.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -163,27 +192,23 @@ class MainActivity : ComponentActivity() {
             moveTaskToBack(true)
             return
         }
-        if (BuildConfig.ENABLE_SCREEN_CONTROL) {
-            // Never enter Android's buggy square PiP mode on sideload builds; keep the voice call
-            // active cleanly in background and prompt for Display over other apps for the circle.
+        val entered = runCatching { enterPictureInPictureMode(buildLiveCallPipParams(false)) }.getOrDefault(false)
+        if (!entered) {
             android.widget.Toast.makeText(
                 this,
-                "Call running in background — allow Display over other apps for the floating circle.",
+                "Allow Picture-in-picture to float the call.",
                 android.widget.Toast.LENGTH_LONG
             ).show()
-            moveTaskToBack(true)
-            return
         }
-        val entered = runCatching { enterPictureInPictureMode(buildLiveCallPipParams(false)) }.getOrDefault(false)
-        if (!entered) android.widget.Toast.makeText(this,
-            "Allow picture-in-picture to float the call.", android.widget.Toast.LENGTH_LONG).show()
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!BuildConfig.ENABLE_SCREEN_CONTROL &&
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
-            McpState.isInLiveCall.value &&
+        val pipWanted = McpState.isInLiveCall.value ||
+            AgentPrefs.isPipFloatingPreferred(applicationContext) ||
+            ai.skydive.agent.vision.ScreenShareSessionHub.isActive()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+            pipWanted &&
             shouldUseLiveCallPip()
         ) {
             runCatching { enterPictureInPictureMode(buildLiveCallPipParams(autoEnter = false)) }
@@ -195,11 +220,6 @@ class MainActivity : ComponentActivity() {
         newConfig: android.content.res.Configuration
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        if (BuildConfig.ENABLE_SCREEN_CONTROL) {
-            inPipMode.value = false
-            McpState.setInPipMode(false)
-            return
-        }
         inPipMode.value = isInPictureInPictureMode
         McpState.setInPipMode(isInPictureInPictureMode)
     }
@@ -320,10 +340,11 @@ class MainActivity : ComponentActivity() {
                 val listenSignal by autoListenTrigger.collectAsState()
                 val isInPip by inPipMode.collectAsState()
                 val isInLiveCall by McpState.isInLiveCall.collectAsState()
+                val screenShareActive by McpState.screenShareActive.collectAsState()
 
                 val pipMuted by McpState.callMuted.collectAsState()
                 val autoRevision by McpState.automationRevision.collectAsState()
-                LaunchedEffect(isInLiveCall, pipMuted, isInPip, autoRevision) {
+                LaunchedEffect(isInLiveCall, pipMuted, isInPip, autoRevision, screenShareActive) {
                     syncPipAutoEnter(isInLiveCall)
                 }
 
@@ -472,6 +493,94 @@ class MainActivity : ComponentActivity() {
                         android.widget.Toast.LENGTH_LONG
                     ).show()
                     PermissionChecker.openAppInfoSettings(this@MainActivity)
+                }
+
+                var runOcrAfterProjectionGrant by remember { mutableStateOf(false) }
+
+                LaunchedEffect(screenShareActive) {
+                    refreshDeviceAndPermsAsync()
+                }
+
+                val screenShareLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.StartActivityForResult()
+                ) { res ->
+                    val data = res.data
+                    if (res.resultCode == android.app.Activity.RESULT_OK && data != null) {
+                        AgentPrefs.setPipFloatingPreferred(applicationContext, true)
+                        McpService.startScreenShare(applicationContext, res.resultCode, data)
+                        syncPipAutoEnter(McpState.isInLiveCall.value)
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            "Direct Screen Share & Floating PiP enabled (No Shizuku)!",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                        val shouldRunOcr = runOcrAfterProjectionGrant
+                        runOcrAfterProjectionGrant = false
+                        scope.launch {
+                            delay(150L)
+                            refreshDeviceAndPermsAsync()
+                            delay(350L)
+                            refreshDeviceAndPermsAsync()
+                            if (shouldRunOcr) {
+                                McpState.setCaption("Scanning screen text…")
+                                val ocrRes = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        ImageToolsHub.extractScreenText(applicationContext, script = "auto")
+                                    }.getOrNull()
+                                }
+                                if (ocrRes != null && ocrRes.ok && ocrRes.text.isNotBlank()) {
+                                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("Tomodachi OCR", ocrRes.text))
+                                    val preview = ocrRes.text.replace('\n', ' ').take(80)
+                                    McpState.setCaption("Copied ${ocrRes.text.length} chars: \"$preview\"")
+                                } else {
+                                    McpState.setCaption("Screen Share ready — switch to the target app and scan again.")
+                                }
+                            }
+                        }
+                    } else {
+                        runOcrAfterProjectionGrant = false
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            "Screen Share cancelled — Floating PiP is still enabled.",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                        refreshDeviceAndPermsAsync()
+                    }
+                }
+
+                fun requestDirectNoShizukuMode(triggerOcrAfter: Boolean = false) {
+                    AgentPrefs.setPipFloatingPreferred(applicationContext, true)
+                    syncPipAutoEnter(McpState.isInLiveCall.value)
+                    if (ai.skydive.agent.vision.ScreenShareSessionHub.isActive()) {
+                        refreshDeviceAndPermsAsync()
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            "Direct Screen Share & Floating PiP ready!",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                        return
+                    }
+                    val mgr = getSystemService(android.media.projection.MediaProjectionManager::class.java)
+                    val captureIntent = runCatching { mgr?.createScreenCaptureIntent() }.getOrNull()
+                    if (captureIntent != null) {
+                        runOcrAfterProjectionGrant = triggerOcrAfter
+                        runCatching { screenShareLauncher.launch(captureIntent) }.onFailure {
+                            runOcrAfterProjectionGrant = false
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "Floating PiP enabled, but Screen Share dialog couldn't open on this device.",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    } else {
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            "Floating PiP enabled!",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    refreshDeviceAndPermsAsync()
                 }
 
                 LaunchedEffect(Unit) {
@@ -787,6 +896,13 @@ class MainActivity : ComponentActivity() {
                 }
 
                 fun runQuickScreenOcr() {
+                    if (!permissions.screenControl &&
+                        !ai.skydive.agent.vision.ScreenShareSessionHub.isActive() &&
+                        BuildConfig.ENABLE_SCREEN_CONTROL
+                    ) {
+                        requestDirectNoShizukuMode(triggerOcrAfter = true)
+                        return
+                    }
                     McpState.setCaption("Scanning screen text…")
                     scope.launch(Dispatchers.IO) {
                         val res = runCatching {
@@ -801,7 +917,7 @@ class MainActivity : ComponentActivity() {
                                 McpState.appendLog("OCR copied ${res.text.length} chars")
                             } else {
                                 McpState.setCaption(
-                                    if (!permissions.screenControl) "Enable Screen Control for live OCR" else "No readable text found on screen"
+                                    if (!permissions.screenReady) "Enable Direct Screen Share or Screen Control for live OCR" else "No readable text found on screen"
                                 )
                             }
                         }
@@ -850,7 +966,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                if (isInPip && !BuildConfig.ENABLE_SCREEN_CONTROL) {
+                if (isInPip) {
                     val micRms = if (orbState == ai.skydive.agent.service.VoiceOrbState.LISTENING)
                         McpState.micRmsDb.collectAsState().value else 0f
                     val speakAmpPip = if (orbState == ai.skydive.agent.service.VoiceOrbState.SPEAKING)
@@ -984,7 +1100,9 @@ class MainActivity : ComponentActivity() {
                             openedPermsFromHome = false
                             startOverlayIfAllowed()
                             currentStepName = SkydiveStep.HOME.name
-                        }
+                        },
+                        onEnableDirectNoShizukuMode = { requestDirectNoShizukuMode(false) },
+                        onFloatPipNow = ::floatCompanionNow
                     )
 
                     SkydiveStep.VOICE_SETUP -> VoiceSetupScreen(
@@ -1180,6 +1298,8 @@ class MainActivity : ComponentActivity() {
                                 openAppInfoForUnlock()
                             }
                         },
+                        onEnableDirectNoShizukuMode = { requestDirectNoShizukuMode(false) },
+                        onFloatPipNow = ::floatCompanionNow,
                         availableUpdate = availableUpdate,
                         onDownloadUpdate = { info ->
                             ai.skydive.agent.core.AppUpdateChecker.openDownload(this@MainActivity, info)

@@ -250,7 +250,7 @@ object LiveScreenMemoryEngine {
 
         val screenKind = classifyScreenKind(pkg, isHome, headers, content, buttons)
         var jpeg: ByteArray? = null
-        if (includeJpeg && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !McpState.appInForeground.value) {
+        if (includeJpeg && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && (!McpState.appInForeground.value || McpState.inPipMode.value)) {
             val nowEl = SystemClock.elapsedRealtime()
             val previous = lastJpegAtElapsedMs.get()
             if (nowEl - previous >= JPEG_MIN_INTERVAL_MS && lastJpegAtElapsedMs.compareAndSet(previous, nowEl)) {

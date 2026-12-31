@@ -799,7 +799,9 @@ fun PermissionsScreen(
     onRequestMic: () -> Unit,
     onRequestNotifications: () -> Unit,
     onContinue: () -> Unit,
-    onSkip: () -> Unit = onContinue
+    onSkip: () -> Unit = onContinue,
+    onEnableDirectNoShizukuMode: () -> Unit = {},
+    onFloatPipNow: () -> Unit = {}
 ) {
     var showRestrictedGuide by remember { mutableStateOf(false) }
     val screenControlBuild = ai.skydive.agent.BuildConfig.ENABLE_SCREEN_CONTROL
@@ -1042,6 +1044,99 @@ fun PermissionsScreen(
             Spacer(modifier = Modifier.height(18.dp))
 
             if (screenControlBuild) {
+                var showAdvancedA11yUnlock by remember { mutableStateOf(false) }
+                val directVisionOn = permissions.liveScreenShare
+                val directFloatOn = permissions.pipFloatingPreferred
+                val directBothReady = directVisionOn && directFloatOn
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f),
+                    border = BorderStroke(1.25.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.70f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "✨ Direct Mode Without Shizuku (Android 17 / Realme Ready)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = "No Shizuku needed! Uses Android's built-in Screen Share + Picture-in-Picture Floating Window directly inside Tomodachi — never blocked by Android 17 Restricted Settings.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (directBothReady) SoftGreen else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pressBounce(onClick = onEnableDirectNoShizukuMode)
+                        ) {
+                            Text(
+                                text = if (directBothReady) {
+                                    "✅ Direct Screen Share & Floating PiP Active"
+                                } else {
+                                    "🚀 Enable Screen & Floating Mode (No Shizuku)"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (directBothReady) Color.White else MaterialTheme.colorScheme.onPrimary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
+                            )
+                        }
+                        if (directFloatOn || directVisionOn) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .pressBounce(onClick = onFloatPipNow)
+                            ) {
+                                Text(
+                                    text = "🪟 Test Floating Window Now",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+
+                PermissionCard(
+                    icon = Icons.Rounded.TouchApp,
+                    title = "Screen Control / Live Vision",
+                    description = when {
+                        permissions.screenControl -> "Accessibility ON — full auto-tap, scroll & live vision"
+                        permissions.liveScreenShare -> "Direct Screen Share ON (No Shizuku) — live vision & OCR ready"
+                        else -> "Tap to try Accessibility, or use Direct Mode above (no Shizuku)"
+                    },
+                    granted = permissions.screenReady,
+                    onClick = onRequestAccessibility
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                PermissionCard(
+                    icon = Icons.Rounded.Layers,
+                    title = "Floating Window / Overlay",
+                    description = when {
+                        permissions.floatingHelper -> "System overlay ON — transparent floating 3D companion"
+                        permissions.pipFloatingPreferred -> "PiP Floating Mode ON (No Shizuku) — floats over other apps"
+                        else -> "Tap for Display over other apps, or use Direct Mode PiP above"
+                    },
+                    granted = permissions.floatingReady,
+                    onClick = onRequestOverlay
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
                 if (advancedProtectionOn && (!permissions.screenControl || !permissions.floatingHelper)) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -1059,7 +1154,7 @@ fun PermissionsScreen(
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
                             Text(
-                                text = "Android 17 blocks Screen Control & Overlay for non-Play apps while Advanced Protection is active. Turn OFF Advanced Protection in Security Settings first.",
+                                text = "Android 17 blocks system Accessibility & Overlay while Advanced Protection is active. Direct Mode above still works! To use auto-tap Accessibility, turn OFF Advanced Protection in Security Settings.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
@@ -1081,137 +1176,189 @@ fun PermissionsScreen(
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                 }
+
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
                     (!permissions.screenControl || !permissions.floatingHelper)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (highlightRestrictedUnlock || needsAppInfoStepNext || isAndroid16Plus) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (highlightRestrictedUnlock || needsAppInfoStepNext || isAndroid16Plus) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                            } else {
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
-                            }
-                        ),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .pressBounce { showAdvancedA11yUnlock = !showAdvancedA11yUnlock },
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.LockOpen,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = when {
-                                        (isAndroid16Plus || showNoThreeDotFix) && isAndroid16Plus ->
-                                            "Android 16/17 & Realme UI Fix (1-Tap Shizuku)"
-                                        showNoThreeDotFix ->
-                                            "OnePlus / OPPO / Realme: 1-Tap Shizuku Unlock"
-                                        needsAppInfoStepNext -> "Step 1 Done! Now Unlock in App Info (⋮)"
-                                        highlightRestrictedUnlock -> "Blocked ('App was denied access')?"
-                                        else -> "Greyed out or blocked on Android 13–17?"
-                                    },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            if (showNoThreeDotFix || isAndroid16Plus) {
-                                Text(
-                                    text = "Fastest on Android 17 / Realme GT 6T (No PC): 1) In Dev Options, turn ON Wireless debugging + bottom toggle 'Disable permission monitoring' (or 'Disable system optimization'). 2) Install & Start free Shizuku from Play Store. 3) Tap '1-Tap Enable' below!\n\nManual check: Open phone Settings from Home Screen by hand (not via in-app shortcut) → Apps → App management → Tomodachi → ⋮ → Allow restricted settings (with Advanced Protection OFF).",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                val shizukuBtnLabel = when {
-                                    shizukuBusy -> "Unlocking Permissions…"
-                                    shizukuState == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.READY ->
-                                        "⚡ 1-Tap Enable Overlay & Screen Control"
-                                    shizukuState == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.RUNNING_NEEDS_PERMISSION ->
-                                        "⚡ Authorize Shizuku & Enable Both"
-                                    shizukuState == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.INSTALLED_NOT_RUNNING ->
-                                        "1. Open Shizuku & Tap Start"
-                                    else -> "1. Get Free Shizuku (Play Store)"
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .pressBounce(onClick = ::triggerShizukuUnlock)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LockOpen,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                     Text(
-                                        text = shizukuBtnLabel,
+                                        text = "Optional: Full Auto-Tap Accessibility Unlock (Manual Settings / Shizuku)",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = if (showAdvancedA11yUnlock) "Hide" else "Show",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (showAdvancedA11yUnlock) {
+                                if (showNoThreeDotFix || isAndroid16Plus) {
+                                    Text(
+                                        text = "Only needed if you want Tomodachi to tap buttons inside other apps automatically.\n\nManual check: Open phone Settings from Home Screen by hand (not via in-app shortcut) → Apps → App management → Tomodachi → ⋮ → Allow restricted settings.\n\nOptional Shizuku: 1) Dev Options → Wireless debugging + 'Disable permission monitoring'. 2) Start Shizuku. 3) Tap Unlock below.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    val shizukuBtnLabel = when {
+                                        shizukuBusy -> "Unlocking Permissions…"
+                                        shizukuState == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.READY ->
+                                            "⚡ 1-Tap Enable Overlay & Screen Control"
+                                        shizukuState == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.RUNNING_NEEDS_PERMISSION ->
+                                            "⚡ Authorize Shizuku & Enable Both"
+                                        shizukuState == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.INSTALLED_NOT_RUNNING ->
+                                            "1. Open Shizuku & Tap Start"
+                                        else -> "1. Get Free Shizuku (Play Store)"
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .pressBounce(onClick = ::triggerShizukuUnlock)
+                                    ) {
+                                        Text(
+                                            text = shizukuBtnLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                        )
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = MaterialTheme.colorScheme.surface,
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .pressBounce {
+                                                        ai.skydive.agent.permissions.PermissionChecker
+                                                            .openDeveloperOptions(context)
+                                                    }
+                                            ) {
+                                                Text(
+                                                    text = "Dev Options (Realme Toggle)",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                            TextButton(
+                                                onClick = {
+                                                    ai.skydive.agent.permissions.PermissionChecker
+                                                        .openSecuritySettings(context)
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                            ) {
+                                                Text("Security (Adv. Protection)", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                            }
+                                        }
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            TextButton(
+                                                onClick = {
+                                                    ai.skydive.agent.permissions.PermissionChecker
+                                                        .openOrInstallSessionInstaller(context, "com.mtv.sai")
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                            ) {
+                                                Text(
+                                                    if (installedInstaller != null) "Open SAI" else "SAI (Android 15)",
+                                                    style = MaterialTheme.typography.labelMedium
+                                                )
+                                            }
+                                            TextButton(
+                                                onClick = { showRestrictedGuide = true },
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                            ) {
+                                                Text("Guide →", style = MaterialTheme.typography.labelMedium)
+                                            }
+                                        }
+                                    }
+                                    if (shizukuStatusMsg != null) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = shizukuStatusMsg.orEmpty(),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(10.dp)
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = if (needsAppInfoStepNext) {
+                                            "Android showed 'App was denied access' because this APK was installed outside Play Store. Tap 'Unlock in App Info (⋮)' below → tap top-right ⋮ (or inside Permissions → ⋮) → 'Allow restricted settings' → PIN/Fingerprint."
+                                        } else {
+                                            "1. Tap Screen Control → tap Tomodachi Screen Control once (shows 'Restricted setting' or 'App was denied access'). 2. Tap Unlock in App Info (⋮) → top-right ⋮ → Allow restricted settings. 3. Return & switch ON."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
-                                            color = MaterialTheme.colorScheme.surface,
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .pressBounce {
-                                                    ai.skydive.agent.permissions.PermissionChecker
-                                                        .openDeveloperOptions(context)
-                                                }
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.pressBounce(onClick = onOpenAppInfo)
                                         ) {
                                             Text(
-                                                text = "Dev Options (Realme Toggle)",
+                                                text = "Unlock in App Info (⋮)",
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                textAlign = TextAlign.Center,
-                                                maxLines = 1,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                             )
                                         }
                                         TextButton(
-                                            onClick = {
-                                                ai.skydive.agent.permissions.PermissionChecker
-                                                    .openSecuritySettings(context)
-                                            },
+                                            onClick = { showNoThreeDotFix = true },
                                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                                         ) {
-                                            Text("Security (Adv. Protection)", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                        }
-                                    }
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        TextButton(
-                                            onClick = {
-                                                ai.skydive.agent.permissions.PermissionChecker
-                                                    .openOrInstallSessionInstaller(context, "com.mtv.sai")
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                                        ) {
-                                            Text(
-                                                if (installedInstaller != null) "Open SAI" else "SAI (Android 15)",
-                                                style = MaterialTheme.typography.labelMedium
-                                            )
+                                            Text("No ⋮ menu?", style = MaterialTheme.typography.labelMedium)
                                         }
                                         TextButton(
                                             onClick = { showRestrictedGuide = true },
@@ -1221,81 +1368,11 @@ fun PermissionsScreen(
                                         }
                                     }
                                 }
-                                if (shizukuStatusMsg != null) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = shizukuStatusMsg.orEmpty(),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(10.dp)
-                                        )
-                                    }
-                                }
-                            } else {
-                                Text(
-                                    text = if (needsAppInfoStepNext) {
-                                        "Android showed 'App was denied access' because this APK was installed outside Play Store. Tap 'Unlock in App Info (⋮)' below → tap top-right ⋮ (or inside Permissions → ⋮) → 'Allow restricted settings' → PIN/Fingerprint. That unlocks BOTH Screen Control & Floating Overlay!"
-                                    } else {
-                                        "1. Tap Screen Control → tap Tomodachi Screen Control once (shows 'Restricted setting' or 'App was denied access'). 2. Tap Unlock in App Info (⋮) → top-right ⋮ → Allow restricted settings. 3. Return & switch ON."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.pressBounce(onClick = onOpenAppInfo)
-                                    ) {
-                                        Text(
-                                            text = "Unlock in App Info (⋮)",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                        )
-                                    }
-                                    TextButton(
-                                        onClick = { showNoThreeDotFix = true },
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                                    ) {
-                                        Text("No ⋮ menu?", style = MaterialTheme.typography.labelMedium)
-                                    }
-                                    TextButton(
-                                        onClick = { showRestrictedGuide = true },
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                                    ) {
-                                        Text("Guide →", style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
                             }
                         }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                 }
-                PermissionCard(
-                    icon = Icons.Rounded.TouchApp,
-                    title = "Screen Control (Accessibility)",
-                    description = "Turn on first — lets Tomodachi tap, scroll & control apps when you ask",
-                    granted = permissions.screenControl,
-                    onClick = onRequestAccessibility
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                PermissionCard(
-                    icon = Icons.Rounded.Layers,
-                    title = "Floating Overlay",
-                    description = "Show the floating 3D companion & 1-tap Stop over other apps",
-                    granted = permissions.floatingHelper,
-                    onClick = onRequestOverlay
-                )
-                Spacer(modifier = Modifier.height(10.dp))
             } else {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -1335,14 +1412,8 @@ fun PermissionsScreen(
         val ctaText = when {
             ready && showOnboardingStep -> "Open App"
             ready -> "Done"
-            needsAppInfoStepNext && (isAndroid16Plus || (showNoThreeDotFix && restrictedSideload)) -> when {
-                shizukuBusy -> "Unlocking…"
-                shizukuState == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.READY ->
-                    "⚡ 1-Tap Enable Both (Shizuku)"
-                shizukuState == ai.skydive.agent.permissions.ShizukuPermissionUnlocker.ShizukuReadyState.RUNNING_NEEDS_PERMISSION ->
-                    "Authorize Shizuku & Enable"
-                else -> "Fix Block with Shizuku"
-            }
+            screenControlBuild && (!permissions.screenReady || !permissions.floatingReady) && (isAndroid16Plus || showNoThreeDotFix) ->
+                "Enable Direct Mode (No Shizuku)"
             needsAppInfoStepNext -> "Step 2: Unlock in App Info (⋮)"
             else -> {
                 val next = permissions.missingCoreLabels.firstOrNull() ?: "Permissions"
@@ -1350,11 +1421,11 @@ fun PermissionsScreen(
             }
         }
         val nextMissingAction: () -> Unit = when {
-            needsAppInfoStepNext && (isAndroid16Plus || (showNoThreeDotFix && restrictedSideload)) ->
-                ::triggerShizukuUnlock
+            screenControlBuild && (!permissions.screenReady || !permissions.floatingReady) && (isAndroid16Plus || showNoThreeDotFix) ->
+                onEnableDirectNoShizukuMode
             needsAppInfoStepNext -> onOpenAppInfo
-            screenControlBuild && !permissions.screenControl -> onRequestAccessibility
-            screenControlBuild && !permissions.floatingHelper -> onRequestOverlay
+            screenControlBuild && !permissions.screenReady -> onEnableDirectNoShizukuMode
+            screenControlBuild && !permissions.floatingReady -> onFloatPipNow
             !permissions.microphone -> onRequestMic
             else -> onContinue
         }
@@ -2088,6 +2159,8 @@ fun ConnectedHomeScreen(
     onRequestPermissionOverlay: () -> Unit = {},
     onRequestPermissionNotifications: () -> Unit = {},
     onRequestPermissionUnlockScreen: () -> Unit = {},
+    onEnableDirectNoShizukuMode: () -> Unit = {},
+    onFloatPipNow: () -> Unit = {},
     availableUpdate: ai.skydive.agent.core.AppUpdateInfo? = null,
     onDownloadUpdate: (ai.skydive.agent.core.AppUpdateInfo) -> Unit = {},
     onDismissUpdate: (ai.skydive.agent.core.AppUpdateInfo) -> Unit = {},
@@ -4616,9 +4689,22 @@ fun ConnectedHomeScreen(
                             )
                             if (ai.skydive.agent.BuildConfig.ENABLE_SCREEN_CONTROL) {
                                 PermissionCard(
+                                    icon = Icons.Rounded.Layers,
+                                    title = "Direct Mode (No Shizuku — Screen Share + PiP)",
+                                    description = when {
+                                        permissions.liveScreenShare && permissions.pipFloatingPreferred ->
+                                            "Active! Screen vision, OCR & floating PiP work without Shizuku"
+                                        permissions.pipFloatingPreferred ->
+                                            "PiP Floating ON — tap to start live Screen Share"
+                                        else -> "Enable Screen Share & Floating PiP directly (Android 17 ready)"
+                                    },
+                                    granted = permissions.liveScreenShare && permissions.pipFloatingPreferred,
+                                    onClick = onEnableDirectNoShizukuMode
+                                )
+                                PermissionCard(
                                     icon = Icons.Rounded.TouchApp,
                                     title = "Screen Control (Accessibility)",
-                                    description = "Turn on first — watch screen, tap buttons & control apps",
+                                    description = "Optional auto-tap — watch screen, tap buttons & control apps",
                                     granted = permissions.screenControl,
                                     onClick = onRequestPermissionScreen
                                 )
@@ -4852,6 +4938,10 @@ fun ConnectedHomeScreen(
                 onQuickScreenOcr()
             },
             onToggleFlashlight = onToggleFlashlight,
+            onFloatPipNow = {
+                showQuickToolsSheet = false
+                onFloatPipNow()
+            },
             onOpenAutomationStudio = {
                 showQuickToolsSheet = false
                 showAutomationStudioSheet = true
@@ -4926,7 +5016,10 @@ fun ConnectedHomeScreen(
             onInterrupt = onInterruptLiveCall,
             onToggleMute = onToggleCallMute,
             onFloatCall = onFloatCall,
-            onEndCall = onEndLiveCall
+            onEndCall = onEndLiveCall,
+            showScreenShareButton = ai.skydive.agent.BuildConfig.ENABLE_SCREEN_CONTROL && !permissions.screenControl,
+            screenShareActive = permissions.liveScreenShare,
+            onRequestScreenShare = onEnableDirectNoShizukuMode
         )
     }
 }
@@ -5039,6 +5132,7 @@ private fun QuickToolsBottomSheet(
     onWindowQuickAction: (String) -> Unit,
     onQuickScreenOcr: () -> Unit,
     onToggleFlashlight: () -> Unit,
+    onFloatPipNow: () -> Unit = {},
     onOpenAutomationStudio: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -5133,6 +5227,21 @@ private fun QuickToolsBottomSheet(
                         text = if (torchOn) "Torch: ON" else "Torch: OFF",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (torchOn) WarmAmber else MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .pressBounce { onFloatPipNow() }
+                ) {
+                    Text(
+                        text = "Float PiP",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(vertical = 12.dp)
                     )

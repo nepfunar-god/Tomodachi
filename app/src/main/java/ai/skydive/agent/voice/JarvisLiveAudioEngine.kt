@@ -788,7 +788,26 @@ class JarvisLiveAudioEngine(
      */
     fun requestInstantVisualScan(reason: String = "", sendNudge: Boolean = false): Boolean {
         val currentWs = ws ?: return false
-        if (!currentWs.isOpen() || !visionAllowed(SkydiveAccessibilityService.foregroundPackage())) return false
+        if (!currentWs.isOpen()) return false
+        val svc = SkydiveAccessibilityService.instance
+        if (svc == null && ai.skydive.agent.vision.ScreenShareSessionHub.isActive()) {
+            if (!visionAllowed("screen_share")) return false
+            val sc = sessionScope ?: engineScope
+            sc.launch(Dispatchers.IO) {
+                val bytes = ai.skydive.agent.vision.ScreenShareSessionHub.captureJpegBytes(82) ?: return@launch
+                pushVideoFrame(bytes, "screen_share", force = true)
+                if (sendNudge && currentWs.isOpen()) {
+                    val prompt = if (reason.isNotBlank()) {
+                        "[Live screenshot captured for: $reason. Respond briefly and naturally based only on what is visible.]"
+                    } else {
+                        "[Live screenshot captured. Respond briefly and naturally to what is actually visible.]"
+                    }
+                    outboundControlCh?.trySend(buildRealtimeTextPacket(prompt))
+                }
+            }
+            return true
+        }
+        if (!visionAllowed(SkydiveAccessibilityService.foregroundPackage())) return false
         val streamer = visionStreamer ?: ScreenVisionStreamer(
             mediaProjection = mediaProjectionRef,
             onFrameCaptured = { bytes -> pushVideoFrame(bytes) }
@@ -826,8 +845,15 @@ class JarvisLiveAudioEngine(
         McpState.enqueueUserMessage(task, source = "jarvis_parallel")
     }
 
-    private fun visionAllowed(pkg: String): Boolean = running.get() && !userClosed.get() &&
-        !muted.get() && pkg.isNotBlank() && SkydiveAccessibilityService.instance?.permitsLiveWindow(pkg) == true
+    private fun visionAllowed(pkg: String): Boolean {
+        if (!running.get() || userClosed.get() || muted.get()) return false
+        val svc = SkydiveAccessibilityService.instance
+        if (svc != null) {
+            return pkg.isNotBlank() && svc.permitsLiveWindow(pkg)
+        }
+        return ai.skydive.agent.vision.ScreenShareSessionHub.isActive() &&
+            (!McpState.appInForeground.value || McpState.inPipMode.value)
+    }
 
     private fun pushVideoFrame(jpegBytes: ByteArray, pkg: String = SkydiveAccessibilityService.foregroundPackage(), force:Boolean=false) {
         if (!visionAllowed(pkg)) return
@@ -892,7 +918,8 @@ class JarvisLiveAudioEngine(
             while (isActive && sessionSeq.get() == mySeq && !userClosed.get() && running.get()) {
                 val start = android.os.SystemClock.elapsedRealtime()
                 val svc = SkydiveAccessibilityService.instance
-                val pkg = if (svc != null && !McpState.appInForeground.value && !muted.get())
+                val outOfFullscreen = !McpState.appInForeground.value || McpState.inPipMode.value
+                val pkg = if (svc != null && outOfFullscreen && !muted.get())
                     SkydiveAccessibilityService.foregroundPackage() else ""
                 if (svc != null && visionAllowed(pkg)) {
                     runCatching {
@@ -909,11 +936,19 @@ class JarvisLiveAudioEngine(
                             }
                         }
                     }
+                } else if (svc == null && ai.skydive.agent.vision.ScreenShareSessionHub.isActive() && outOfFullscreen && !muted.get()) {
+                    runCatching {
+                        val bytes = ai.skydive.agent.vision.ScreenShareSessionHub.captureJpegBytes(80)
+                        if (bytes != null && sessionSeq.get() == mySeq && isActive && visionAllowed("screen_share")) {
+                            pushVideoFrame(bytes, "screen_share")
+                        }
+                    }
                 } else {
                     lastPushedFrameHash = ""
                     lastPushedDigestHash = ""
                 }
-                delay(((if (svc != null && pkg.isNotBlank()) 220L else 500L) - (android.os.SystemClock.elapsedRealtime() - start)).coerceAtLeast(60L))
+                val targetPeriod = if (svc != null && pkg.isNotBlank()) 220L else if (svc == null && ai.skydive.agent.vision.ScreenShareSessionHub.isActive() && outOfFullscreen && !muted.get()) 650L else 500L
+                delay((targetPeriod - (android.os.SystemClock.elapsedRealtime() - start)).coerceAtLeast(60L))
             }
         }
     }

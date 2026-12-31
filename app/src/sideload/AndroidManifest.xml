@@ -10,14 +10,13 @@
       and minimize Android / Play Protect friction.
     -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <application>
-        <!-- Sideload uses the transparent circular Crystal Medallion overlay instead of Android's
-             opaque square PiP box, avoiding shrunk corner/black-screen transitions on OEM ROMs. -->
-        <activity
-            android:name=".MainActivity"
-            android:supportsPictureInPicture="false"
-            tools:replace="android:supportsPictureInPicture" />
+        <service
+            android:name=".service.McpService"
+            android:foregroundServiceType="specialUse|microphone|mediaProjection"
+            tools:replace="android:foregroundServiceType" />
 
         <service
             android:name=".overlay.OverlayService"

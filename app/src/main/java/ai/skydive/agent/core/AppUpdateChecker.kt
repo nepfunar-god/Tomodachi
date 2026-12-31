@@ -82,6 +82,7 @@ object AppUpdateChecker {
             ?.takeIf { it.startsWith("https://") }
             ?: RELEASES_PAGE_URL
 
+        val body = root["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val apkUrl = root["assets"]
             ?.let { runCatching { it.jsonArray }.getOrNull() }
             ?.firstNotNullOfOrNull { el ->
@@ -89,9 +90,9 @@ object AppUpdateChecker {
                 val name = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 val url = obj["browser_download_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 if (name.endsWith(".apk", ignoreCase = true) && url.startsWith("https://")) url else null
-            } ?: releasePage
-
-        val body = root["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            }
+            ?: Regex("""https://[^\s)\]"']+\.apk""").find(body)?.value
+            ?: releasePage
         val summary = body
             .lineSequence()
             .map { it.trim().trimStart('#', '-', '*', '•', ' ') }

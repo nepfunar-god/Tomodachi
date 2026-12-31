@@ -3136,19 +3136,27 @@ class PhoneAgentBackend(internal val context: Context) : McpBackend {
     }
 
     private fun handleCaptureScreen(args: JsonObject): JsonObject {
-        val svc = requireAccessibility()
+        val svc = SkydiveAccessibilityService.instance
         val includeB64 = args.optBoolean("include_base64", false)
-        val shot = svc.captureScreenJpeg(maxWidth = 1080, quality = 84)
-            ?: throw ToolError("Couldn't capture a screenshot (requires Android 11+ and Screen Control).", "screenshot_failed")
+        val shot = if (svc != null) {
+            svc.captureScreenJpeg(maxWidth = 1080, quality = 84)
+                ?: throw ToolError("Couldn't capture a screenshot (requires Android 11+ and Screen Control).", "screenshot_failed")
+        } else if (ai.skydive.agent.vision.ScreenShareSessionHub.isActive()) {
+            ai.skydive.agent.vision.ScreenShareSessionHub.captureJpegFile(context, quality = 84)
+                ?: throw ToolError("Screen share hasn't delivered a frame yet — switch to the app you want to scan and try again.", "screenshot_failed")
+        } else {
+            requireAccessibility()
+            throw ToolError("Couldn't capture a screenshot.", "screenshot_failed")
+        }
         val (file, dims) = shot
-        val summary = svc.quickScreenSummary()
+        val summary = svc?.quickScreenSummary() ?: "Live screen captured via Direct Screen Share."
         return buildJsonObject {
             put("ok", true)
             put("path", file.absolutePath)
             put("width", dims.first)
             put("height", dims.second)
             put("size_bytes", file.length())
-            put("foreground_package", SkydiveAccessibilityService.foregroundPackage())
+            put("foreground_package", if (svc != null) SkydiveAccessibilityService.foregroundPackage() else "screen_share")
             put("summary", summary)
             if (includeB64 && file.length() <= 900_000L) {
                 val b64 = android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP)
@@ -3159,7 +3167,9 @@ class PhoneAgentBackend(internal val context: Context) : McpBackend {
     }
 
     private fun handleExtractScreenText(args: JsonObject): JsonObject {
-        requireAccessibility()
+        if (!ai.skydive.agent.vision.ScreenShareSessionHub.isActive()) {
+            requireAccessibility()
+        }
         val script = args.optString("script") ?: "auto"
         val copyToClip = args.optBoolean("copy_to_clipboard", false)
         McpState.setCaption("Scanning screen text offline…")

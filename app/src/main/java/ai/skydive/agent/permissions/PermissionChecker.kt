@@ -29,27 +29,35 @@ data class SkydivePermissionsState(
     val dndPolicy: Boolean = false,
     val sendSms: Boolean = false,
     val notificationReader: Boolean = false,
-    val batteryUnrestricted: Boolean = false
+    val batteryUnrestricted: Boolean = false,
+    val liveScreenShare: Boolean = false,
+    val pipFloatingPreferred: Boolean = false
 ) {
+    val screenReady: Boolean
+        get() = screenControl || liveScreenShare
+
+    val floatingReady: Boolean
+        get() = floatingHelper || pipFloatingPreferred
+
     val canContinue: Boolean
         get() = if (!ai.skydive.agent.BuildConfig.ENABLE_SCREEN_CONTROL) {
             microphone
         } else {
-            screenControl && floatingHelper && microphone
+            screenReady && floatingReady && microphone
         }
 
     val coreReadyCount: Int
         get() = if (!ai.skydive.agent.BuildConfig.ENABLE_SCREEN_CONTROL) {
             if (microphone) 1 else 0
         } else {
-            listOf(screenControl, floatingHelper, microphone).count { it }
+            listOf(screenReady, floatingReady, microphone).count { it }
         }
 
     val missingCoreLabels: List<String>
         get() = buildList {
             if (ai.skydive.agent.BuildConfig.ENABLE_SCREEN_CONTROL) {
-                if (!screenControl) add("Screen Control")
-                if (!floatingHelper) add("Floating Overlay")
+                if (!screenReady) add("Screen Control")
+                if (!floatingReady) add("Floating Overlay")
             }
             if (!microphone) add("Microphone")
         }
@@ -88,7 +96,11 @@ object PermissionChecker {
         dndPolicy = false,
         sendSms = false,
         notificationReader = false,
-        batteryUnrestricted = isIgnoringBatteryOptimizations(context)
+        batteryUnrestricted = isIgnoringBatteryOptimizations(context),
+        liveScreenShare = ai.skydive.agent.BuildConfig.ENABLE_SCREEN_CONTROL &&
+            ai.skydive.agent.vision.ScreenShareSessionHub.isActive(),
+        pipFloatingPreferred = ai.skydive.agent.BuildConfig.ENABLE_SCREEN_CONTROL &&
+            ai.skydive.agent.core.AgentPrefs.isPipFloatingPreferred(context)
     )
 
     fun hasAllFilesOrMedia(context: Context): Boolean {

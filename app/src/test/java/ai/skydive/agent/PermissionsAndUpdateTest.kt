@@ -166,4 +166,50 @@ class PermissionsAndUpdateTest {
         assertNull(AppUpdateChecker.parseReleaseJson(sampleRelease, currentVersion = "4.8.0"))
         assertNull(AppUpdateChecker.parseReleaseJson(sampleRelease, currentVersion = "4.9.0"))
     }
+
+    @Test
+    fun zeroShizukuDirectModeSatisfiesCoreReadinessWithoutAccessibilityOrOverlay() {
+        val state = ai.skydive.agent.permissions.SkydivePermissionsState(
+            microphone = true,
+            screenControl = false,
+            floatingHelper = false,
+            liveScreenShare = true,
+            pipFloatingPreferred = true
+        )
+        assertTrue(state.canContinue)
+        val required = if (BuildConfig.ENABLE_SCREEN_CONTROL) 3 else 1
+        assertEquals(required, state.coreReadyCount)
+        assertTrue(state.missingCoreLabels.isEmpty())
+
+        for (mask in 0 until 32) {
+            val combo = ai.skydive.agent.permissions.SkydivePermissionsState(
+                microphone = mask and 1 != 0,
+                screenControl = mask and 2 != 0,
+                floatingHelper = mask and 4 != 0,
+                liveScreenShare = mask and 8 != 0,
+                pipFloatingPreferred = mask and 16 != 0
+            )
+            assertEquals(required, combo.coreReadyCount + combo.missingCoreLabels.size)
+            assertEquals(combo.canContinue, combo.coreReadyCount == required)
+        }
+    }
+
+    @Test
+    fun appUpdateCheckerExtractsDirectApkUrlFromBodyWhenAssetsEmpty() {
+        val sampleRelease = """
+            {
+              "tag_name": "v4.7.4",
+              "name": "Tomodachi v4.7.4",
+              "html_url": "https://github.com/nepfunar-god/Tomodachi/releases/tag/v4.7.4",
+              "body": "Download directly: https://github.com/nepfunar-god/Tomodachi/raw/apk-download/Tomodachi.apk\n- Zero-Shizuku Direct Mode",
+              "assets": []
+            }
+        """.trimIndent()
+        val parsed = AppUpdateChecker.parseReleaseJson(sampleRelease, currentVersion = "4.7.3")
+        assertNotNull(parsed)
+        assertEquals(
+            "https://github.com/nepfunar-god/Tomodachi/raw/apk-download/Tomodachi.apk",
+            parsed!!.downloadUrl
+        )
+    }
 }

@@ -98,6 +98,7 @@ object AgentPrefs {
     const val DEFAULT_VOICE_IDLE_PROMPT_MS = 30_000L
     private const val KEY_COLOR_PALETTE = "ui_color_palette" // "winged_visor", "cobalt", "jade", "paper", "slate"
     private const val KEY_FONT_PRESET = "ui_font_preset" // "modern", "editorial", "studio", "hud"
+    private const val KEY_PIP_FLOATING_PREFERRED = "pip_floating_preferred"
 
     const val DEFAULT_COLOR_PALETTE = "winged_visor"
     const val DEFAULT_FONT_PRESET = "modern"
@@ -232,6 +233,13 @@ object AgentPrefs {
 
     fun setAccessibilityDisclosureAccepted(context: Context, accepted: Boolean) {
         prefs(context).edit().putBoolean(KEY_A11Y_DISCLOSURE_ACCEPTED, accepted).apply()
+    }
+
+    fun isPipFloatingPreferred(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PIP_FLOATING_PREFERRED, false)
+
+    fun setPipFloatingPreferred(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PIP_FLOATING_PREFERRED, enabled).apply()
     }
 
     fun getThemePreference(context: Context): String =

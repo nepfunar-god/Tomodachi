@@ -1354,8 +1354,31 @@ class JarvisLiveToolsDispatcher(
                         ensureJpeg = true
                     )
                     if (snap == null) {
-                        ok = false
-                        errorObj("Screen Control is disabled — ask the user to enable Accessibility once.")
+                        if (ai.skydive.agent.vision.ScreenShareSessionHub.isActive()) {
+                            val bytes = ai.skydive.agent.vision.ScreenShareSessionHub.captureJpegBytes(quality = 84)
+                            if (bytes != null) {
+                                onPushScreenshotBytes?.invoke(bytes) ?: onRequestVisualScan?.invoke(args.str("reason"))
+                                val ocrText = runCatching {
+                                    ai.skydive.agent.capabilities.ImageToolsHub.extractScreenText(context, "auto").text
+                                }.getOrNull().orEmpty()
+                                val wrapped = if (ocrText.isNotBlank()) {
+                                    SafetyFloorAndTaintGuard.sanitizeAndWrapUntrustedScreenText(ocrText, "screen_share")
+                                } else ""
+                                buildJsonObject {
+                                    put("ok", true)
+                                    put("status", "live_frame_pushed")
+                                    put("mode", "screen_share_no_shizuku")
+                                    put("screen_ocr", wrapped)
+                                    put("screen_summary", if (wrapped.isNotBlank()) "Live frame shared with on-screen text." else "Live frame pushed via Direct Screen Share.")
+                                }
+                            } else {
+                                ok = false
+                                errorObj("Direct Screen Share is starting — switch to the target app and try again.")
+                            }
+                        } else {
+                            ok = false
+                            errorObj("Screen vision is off — tap 'Enable Screen & Floating Mode (No Shizuku)' or enable Screen Control once.")
+                        }
                     } else {
                         val pushedSync = snap.jpegBytes?.let { bytes ->
                             if (onPushScreenshotBytes != null) {
@@ -1481,7 +1504,7 @@ class JarvisLiveToolsDispatcher(
                 )
                 "read_screen" -> {
                     val b = backend
-                    if (b != null) {
+                    if (b != null && SkydiveAccessibilityService.instance != null) {
                         val ui = b.call("get_ui_tree", buildJsonObject { put("max_nodes", 80) })
                         if (ui.isError) {
                             ok = false
@@ -1507,6 +1530,25 @@ class JarvisLiveToolsDispatcher(
                                 put("screen", wrapped)
                             }
                         }
+                    } else if (ai.skydive.agent.vision.ScreenShareSessionHub.isActive()) {
+                        ai.skydive.agent.vision.ScreenShareSessionHub.captureJpegBytes(84)?.let { bytes ->
+                            onPushScreenshotBytes?.invoke(bytes)
+                        }
+                        val ocr = runCatching {
+                            ai.skydive.agent.capabilities.ImageToolsHub.extractScreenText(context, "auto")
+                        }.getOrNull()
+                        val text = ocr?.text.orEmpty()
+                        val wrapped = if (text.isNotBlank()) {
+                            SafetyFloorAndTaintGuard.sanitizeAndWrapUntrustedScreenText(text, "screen_share")
+                        } else ""
+                        buildJsonObject {
+                            put("ok", true)
+                            put("status", "ok")
+                            put("mode", "screen_share_no_shizuku")
+                            put("foreground_package", "screen_share")
+                            put("screen_summary", if (wrapped.isNotBlank()) "Read visible screen text via Direct Screen Share." else "Live screen frame shared via Direct Screen Share.")
+                            put("screen", wrapped)
+                        }
                     } else {
                         val snap = ai.skydive.agent.vision.LiveScreenMemoryEngine.getFreshSnapshot(
                             context,
@@ -1524,7 +1566,7 @@ class JarvisLiveToolsDispatcher(
                             }
                         } else {
                             ok = false
-                            errorObj("Screen Control is disabled — ask the user to enable Accessibility once.")
+                            errorObj("Screen vision is off — tap 'Enable Screen & Floating Mode (No Shizuku)' or enable Screen Control once.")
                         }
                     }
                 }

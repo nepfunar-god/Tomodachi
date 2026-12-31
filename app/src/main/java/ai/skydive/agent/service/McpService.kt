@@ -177,6 +177,13 @@ object McpState {
         _inPipMode.value = active
     }
 
+    private val _screenShareActive = MutableStateFlow(false)
+    val screenShareActive: StateFlow<Boolean> = _screenShareActive.asStateFlow()
+
+    fun setScreenShareActive(active: Boolean) {
+        _screenShareActive.value = active
+    }
+
     private val _accessibilityConnected = MutableStateFlow(false)
     val accessibilityConnected: StateFlow<Boolean> = _accessibilityConnected.asStateFlow()
 
@@ -945,6 +952,37 @@ class McpService : Service() {
         private const val ACTION_RESTART = "ai.skydive.agent.action.RESTART_MCP"
 
         private const val ACTION_VOICE = "ai.skydive.agent.action.LIVE_VOICE"
+        private const val ACTION_START_SCREEN_SHARE = "ai.skydive.agent.START_SCREEN_SHARE"
+        private const val ACTION_STOP_SCREEN_SHARE = "ai.skydive.agent.STOP_SCREEN_SHARE"
+        private const val EXTRA_PROJECTION_RESULT_CODE = "projection_result_code"
+        private const val EXTRA_PROJECTION_DATA = "projection_data"
+
+        fun startScreenShare(context: Context, resultCode: Int, resultData: Intent) {
+            if (ai.skydive.agent.core.JarvisPolicy.asleep(context)) return
+            val intent = Intent(context.applicationContext, McpService::class.java).apply {
+                action = ACTION_START_SCREEN_SHARE
+                putExtra(EXTRA_PROJECTION_RESULT_CODE, resultCode)
+                putExtra(EXTRA_PROJECTION_DATA, resultData)
+            }
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.applicationContext.startForegroundService(intent)
+                } else {
+                    context.applicationContext.startService(intent)
+                }
+            }.onFailure { err ->
+                McpState.appendLog("Screen share start failed: ${err.message ?: err.javaClass.simpleName}")
+            }
+        }
+
+        fun stopScreenShare(context: Context) {
+            val intent = Intent(context.applicationContext, McpService::class.java).apply {
+                action = ACTION_STOP_SCREEN_SHARE
+            }
+            runCatching {
+                context.applicationContext.startService(intent)
+            }
+        }
 
         fun start(context: Context, voiceOnly: Boolean = false) {
             if (ai.skydive.agent.core.JarvisPolicy.asleep(context)) return
@@ -993,6 +1031,7 @@ class McpService : Service() {
     }
 
     @Volatile private var bridgeRequested = false
+    @Volatile private var hasProjectionGrant = false
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var voiceMonitor: Job? = null
     private var linkMonitor: Job? = null
@@ -1029,7 +1068,19 @@ class McpService : Service() {
         }
         if (intent?.action == ACTION_STOP) {
             bridgeRequested = false
+            hasProjectionGrant = false
+            ai.skydive.agent.vision.ScreenShareSessionHub.stop()
             serviceExecutor.execute { stopServerAndService(startId) }
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_STOP_SCREEN_SHARE) {
+            hasProjectionGrant = false
+            ai.skydive.agent.vision.ScreenShareSessionHub.stop()
+            if (bridgeRequested || McpState.isInLiveCall.value) {
+                promoteToForeground()
+            } else {
+                serviceExecutor.execute { stopServerAndService(startId) }
+            }
             return START_NOT_STICKY
         }
         // Re-bind background TTS hook if VoiceAssistantEngine was recreated after Quit -> Reopen
@@ -1038,6 +1089,61 @@ class McpService : Service() {
             hook = { text -> sharedEngine.speak(text) },
             readyCheck = { true }
         )
+
+        if (intent?.action == ACTION_START_SCREEN_SHARE) {
+            val resultCode = intent.getIntExtra(EXTRA_PROJECTION_RESULT_CODE, android.app.Activity.RESULT_CANCELED)
+            val resultData: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(EXTRA_PROJECTION_DATA, Intent::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(EXTRA_PROJECTION_DATA)
+            }
+            bridgeRequested = true
+            if (linkMonitor == null) linkMonitor = serviceScope.launch {
+                while (!stopped()) {
+                    kotlinx.coroutines.delay(2000)
+                    if (McpState.brainLive.value) McpState.isAgentActivelyListening()
+                }
+            }
+            if (resultCode == android.app.Activity.RESULT_OK &&
+                resultData != null &&
+                ai.skydive.agent.BuildConfig.ENABLE_SCREEN_CONTROL
+            ) {
+                hasProjectionGrant = true
+                if (!promoteToForeground()) {
+                    hasProjectionGrant = false
+                    promoteToForegroundSafe()
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                val mgr = getSystemService(android.media.projection.MediaProjectionManager::class.java)
+                val proj = runCatching { mgr?.getMediaProjection(resultCode, resultData) }.getOrNull()
+                if (proj != null) {
+                    val attached = ai.skydive.agent.vision.ScreenShareSessionHub.attach(applicationContext, proj) {
+                        hasProjectionGrant = false
+                        if (!stopped() && (bridgeRequested || McpState.isInLiveCall.value)) {
+                            serviceScope.launch { promoteToForeground() }
+                        }
+                    }
+                    if (attached) {
+                        McpState.appendLog("Direct Screen Share active (No Shizuku)")
+                    } else {
+                        hasProjectionGrant = false
+                        promoteToForeground()
+                    }
+                } else {
+                    hasProjectionGrant = false
+                    promoteToForeground()
+                    McpState.appendLog("Direct Screen Share unavailable on this grant")
+                }
+            } else if (!promoteToForeground()) {
+                promoteToForegroundSafe()
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            serviceExecutor.execute { startServerIfNeeded() }
+            return START_NOT_STICKY
+        }
 
         // Starting a call alone must not open a network listener or leave an idle service.
         val voiceStart = intent?.action == ACTION_VOICE
@@ -1089,6 +1195,8 @@ class McpService : Service() {
 
     override fun onDestroy() {
         closing = true
+        hasProjectionGrant = false
+        ai.skydive.agent.vision.ScreenShareSessionHub.stop()
         serviceScope.cancel()
         McpState.registerBackgroundSpeakHook(null, null)
         runCatching { server?.stop() }
@@ -1192,6 +1300,8 @@ class McpService : Service() {
 
     private fun stopServerAndService(stopId: Int = -1) {
         bridgeRequested = false
+        hasProjectionGrant = false
+        ai.skydive.agent.vision.ScreenShareSessionHub.stop()
         McpState.setRunning(false)
         runCatching { server?.stop() }
         server = null
@@ -1225,13 +1335,33 @@ class McpService : Service() {
         if (Build.VERSION.SDK_INT >= 34 && bridgeRequested) {
             type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         }
+        val projectionIncluded = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            hasProjectionGrant &&
+            ai.skydive.agent.BuildConfig.ENABLE_SCREEN_CONTROL
+        if (projectionIncluded) {
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        }
         if (Build.VERSION.SDK_INT >= 34 && type == 0) return false
-        return runCatching {
+        val started = runCatching {
             androidx.core.app.ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
             true
         }.onFailure { err ->
             McpState.appendLog("Foreground start deferred: ${err.javaClass.simpleName}")
         }.getOrDefault(false)
+        if (started) return true
+        if (projectionIncluded) {
+            hasProjectionGrant = false
+            McpState.setScreenShareActive(false)
+            val fallbackType = type and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION.inv()
+            if (Build.VERSION.SDK_INT >= 34 && fallbackType == 0) return false
+            return runCatching {
+                androidx.core.app.ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fallbackType)
+                true
+            }.onFailure { err ->
+                McpState.appendLog("Foreground fallback deferred: ${err.javaClass.simpleName}")
+            }.getOrDefault(false)
+        }
+        return false
     }
 
     private fun buildNotification(port: Int = AgentPrefs.getPort(applicationContext)): Notification {

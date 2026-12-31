@@ -93,7 +93,10 @@ fun LiveVoiceCallOverlay(
     onInterrupt: () -> Unit,
     onToggleMute: () -> Unit,
     onFloatCall: () -> Unit,
-    onEndCall: () -> Unit
+    onEndCall: () -> Unit,
+    showScreenShareButton: Boolean = false,
+    screenShareActive: Boolean = false,
+    onRequestScreenShare: () -> Unit = {}
 ) {
     androidx.activity.compose.BackHandler { onFloatCall() }
     val haptic = LocalHapticFeedback.current
@@ -244,6 +247,38 @@ fun LiveVoiceCallOverlay(
                                 .padding(horizontal = 9.dp, vertical = 6.dp)
                                 .size(14.dp)
                         )
+                    }
+
+                    if (showScreenShareButton) {
+                        LiquidGlassSurface(
+                            shape = RoundedCornerShape(999.dp),
+                            shadowElevation = 4.dp,
+                            darkMode = true,
+                            tintColor = if (screenShareActive) Color(0xFF10B981).copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier.pressBounce(onClick = onRequestScreenShare)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (screenShareActive) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF34D399))
+                                    )
+                                }
+                                Text(
+                                    text = if (screenShareActive) "Screen Live" else "Share Screen",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
 
                     androidx.compose.material3.TextButton(onClick=onFloatCall) {
