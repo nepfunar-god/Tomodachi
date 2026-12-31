@@ -1,0 +1,2 @@
+60e67e4c84f83b61fb4eb7a25054c297de17309f9d44a3a11a7d62b91580a672  Tomodachi.apk
+59c110d4e901d37c4e5a244bbdc2675b011bdfa333fb8ae80a7e929f705dbc04  Tomodachi-VoiceLite.apk
