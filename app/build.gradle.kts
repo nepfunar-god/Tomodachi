@@ -13,8 +13,8 @@ android {
         applicationId = "ai.skydive.agent"
         minSdk = 26
         targetSdk = 36
-        versionCode = 75
-        versionName = "4.7.4"
+        versionCode = 76
+        versionName = "4.8.0"
         base.archivesName.set("Tomodachi")
 
         // Universal 64-bit + 32-bit Android support (arm64-v8a, armeabi-v7a, x86_64, x86)

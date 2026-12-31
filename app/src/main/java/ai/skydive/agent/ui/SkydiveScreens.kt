@@ -2161,6 +2161,8 @@ fun ConnectedHomeScreen(
     onRequestPermissionUnlockScreen: () -> Unit = {},
     onEnableDirectNoShizukuMode: () -> Unit = {},
     onFloatPipNow: () -> Unit = {},
+    privacyShieldEnabled: Boolean = false,
+    onTogglePrivacyShield: (Boolean) -> Unit = {},
     availableUpdate: ai.skydive.agent.core.AppUpdateInfo? = null,
     onDownloadUpdate: (ai.skydive.agent.core.AppUpdateInfo) -> Unit = {},
     onDismissUpdate: (ai.skydive.agent.core.AppUpdateInfo) -> Unit = {},
@@ -2436,6 +2438,30 @@ fun ConnectedHomeScreen(
                 },
                 onDismiss = { pendingAiAction = null }
             )
+        }
+
+        if (privacyShieldEnabled) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = SoftGreen.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, SoftGreen.copy(alpha = 0.65f)),
+                    modifier = Modifier.pressBounce { showQuickToolsSheet = true }
+                ) {
+                    Text(
+                        text = "🛡️ On-Device Shield ON · Zero Cloud",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SoftGreen,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+            }
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -4681,6 +4707,17 @@ fun ConnectedHomeScreen(
                         var checkingUpdate by remember { mutableStateOf(false) }
                         var updateStatusMsg by remember { mutableStateOf<String?>(null) }
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PermissionCard(
+                                icon = Icons.Rounded.LockOpen,
+                                title = "Privacy Shield (100% On-Device)",
+                                description = if (privacyShieldEnabled) {
+                                    "ON — Zero cloud API calls · Local AI & banking/OTP shield active"
+                                } else {
+                                    "OFF — Tap to lock all AI & voice strictly on-device (Zero Cloud)"
+                                },
+                                granted = privacyShieldEnabled,
+                                onClick = { onTogglePrivacyShield(!privacyShieldEnabled) }
+                            )
                             Text(
                                 text = "Simple permissions only — calls, SMS, contacts & storage permissions have been removed.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -4942,6 +4979,8 @@ fun ConnectedHomeScreen(
                 showQuickToolsSheet = false
                 onFloatPipNow()
             },
+            privacyShieldEnabled = privacyShieldEnabled,
+            onTogglePrivacyShield = onTogglePrivacyShield,
             onOpenAutomationStudio = {
                 showQuickToolsSheet = false
                 showAutomationStudioSheet = true
@@ -5133,6 +5172,8 @@ private fun QuickToolsBottomSheet(
     onQuickScreenOcr: () -> Unit,
     onToggleFlashlight: () -> Unit,
     onFloatPipNow: () -> Unit = {},
+    privacyShieldEnabled: Boolean = false,
+    onTogglePrivacyShield: (Boolean) -> Unit = {},
     onOpenAutomationStudio: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -5193,6 +5234,30 @@ private fun QuickToolsBottomSheet(
                         )
                     }
                 }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (privacyShieldEnabled) SoftGreen.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(
+                    1.2.dp,
+                    if (privacyShieldEnabled) SoftGreen else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressBounce { onTogglePrivacyShield(!privacyShieldEnabled) }
+            ) {
+                Text(
+                    text = if (privacyShieldEnabled) {
+                        "🛡️ Privacy Shield: ON (100% On-Device · Zero Cloud)"
+                    } else {
+                        "🛡️ Privacy Shield: OFF (Tap for 100% On-Device Lock)"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (privacyShieldEnabled) SoftGreen else MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                )
             }
 
             Text("Screen Actions", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

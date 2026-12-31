@@ -99,6 +99,7 @@ object AgentPrefs {
     private const val KEY_COLOR_PALETTE = "ui_color_palette" // "winged_visor", "cobalt", "jade", "paper", "slate"
     private const val KEY_FONT_PRESET = "ui_font_preset" // "modern", "editorial", "studio", "hud"
     private const val KEY_PIP_FLOATING_PREFERRED = "pip_floating_preferred"
+    private const val KEY_STRICT_ON_DEVICE_PRIVACY = "strict_on_device_privacy_shield"
 
     const val DEFAULT_COLOR_PALETTE = "winged_visor"
     const val DEFAULT_FONT_PRESET = "modern"
@@ -240,6 +241,13 @@ object AgentPrefs {
 
     fun setPipFloatingPreferred(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_PIP_FLOATING_PREFERRED, enabled).apply()
+    }
+
+    fun isStrictOnDevicePrivacyEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_STRICT_ON_DEVICE_PRIVACY, false)
+
+    fun setStrictOnDevicePrivacyEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_STRICT_ON_DEVICE_PRIVACY, enabled).apply()
     }
 
     fun getThemePreference(context: Context): String =

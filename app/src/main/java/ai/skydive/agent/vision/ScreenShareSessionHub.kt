@@ -158,6 +158,12 @@ object ScreenShareSessionHub {
         }.getOrNull()
     }
 
+    fun purgeCachedFrame() {
+        synchronized(lock) {
+            latestJpegBytes = null
+        }
+    }
+
     fun stop() {
         cleanupInternal(notifyStopCallback = false)
     }

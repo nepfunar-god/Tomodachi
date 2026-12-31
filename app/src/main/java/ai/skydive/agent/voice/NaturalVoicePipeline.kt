@@ -300,6 +300,7 @@ class NaturalVoicePipeline(
     fun hasApiVoiceConnected(): Boolean = isApiVoiceRoute(currentVoiceRoute())
 
     private fun isCloudVoiceLocked(): Boolean {
+        if (AgentPrefs.isStrictOnDevicePrivacyEnabled(context)) return false
         val activePref = AgentPrefs.getActiveVoiceProvider(context)
         return shouldSuppressLocalTts(
             activePref = activePref,
@@ -311,6 +312,7 @@ class NaturalVoicePipeline(
     }
 
     private fun currentVoiceRoute(): String {
+        if (AgentPrefs.isStrictOnDevicePrivacyEnabled(context)) return "offline"
         val activePref = AgentPrefs.getActiveVoiceProvider(context)
         val cartesiaKey = AgentPrefs.getCartesiaApiKey(context)
         val cartesiaVoiceId = AgentPrefs.getCartesiaVoiceId(context)

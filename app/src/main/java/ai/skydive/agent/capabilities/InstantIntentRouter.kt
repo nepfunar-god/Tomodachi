@@ -32,6 +32,13 @@ object InstantIntentRouter {
         "whatsapp business" to ("com.whatsapp.w4b" to "WhatsApp Business"),
         "youtube music" to ("com.google.android.apps.youtube.music" to "YouTube Music"),
         "facebook lite" to ("com.facebook.lite" to "Facebook Lite"),
+        "hamro patro" to ("com.hamropatro" to "Hamro Patro"),
+        "google maps" to ("com.google.android.apps.maps" to "Google Maps"),
+        "esewa" to ("com.f1soft.esewa" to "eSewa"),
+        "khalti" to ("com.khalti" to "Khalti"),
+        "viber" to ("com.viber.voip" to "Viber"),
+        "pathao" to ("com.pathao.user" to "Pathao"),
+        "daraz" to ("com.daraz.android" to "Daraz"),
         "whatsapp" to ("com.whatsapp" to "WhatsApp"),
         "chrome" to ("com.android.chrome" to "Chrome"),
         "instagram" to ("com.instagram.android" to "Instagram"),
@@ -46,7 +53,7 @@ object InstantIntentRouter {
 
     private val OPEN_VERBS = listOf(
         "open ", "launch ", "start ", "play music", "play song", "play songs",
-        "kholo", "khol do", "khol dena", "chalu karo", "bajao", "lagao", "खोलो", "खोल दो", "बजाओ"
+        "kholo", "khola", "kholnu", "khol do", "khol dena", "chalu karo", "bajao", "bajau", "lagao", "खोलो", "खोल", "खोल दो", "बजाओ"
     )
 
     private val YOUTUBE_PLAY_PREFIXES = listOf(
@@ -71,9 +78,9 @@ object InstantIntentRouter {
     private val COMMAND_PUNCTUATION = Regex("[.?!।,]+$")
     private val QUERY_PUNCTUATION = Regex("[.?!।]+$")
     private val YOUTUBE_SUFFIX = Regex("(?i)\\bon\\s+youtube\\b")
-    private val QUERY_VERBS = Regex("(?i)\\b(kholo|chalao|lagao|bajao|play|search)\\b")
-    private val APP_PREFIX = Regex("(?i)^(open|launch|start|kholo|khol do|chalu karo)\\s+")
-    private val APP_SUFFIX = Regex("(?i)\\s+(kholo|khol do|chalu karo)$")
+    private val QUERY_VERBS = Regex("(?i)\\b(kholo|khola|chalao|lagao|bajao|bajau|play|search)\\b")
+    private val APP_PREFIX = Regex("(?i)^(open|launch|start|kholo|khola|khol do|chalu karo)\\s+")
+    private val APP_SUFFIX = Regex("(?i)\\s+(kholo|khola|kholnu|khol do|chalu karo|खोल)$")
     private val NON_YOUTUBE_APPS = listOf(
         "instagram", "insta", "tiktok", "spotify", "whatsapp", "facebook", "telegram"
     )

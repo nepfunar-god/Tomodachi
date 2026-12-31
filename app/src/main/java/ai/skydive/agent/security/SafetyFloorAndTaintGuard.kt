@@ -201,12 +201,39 @@ object SafetyFloorAndTaintGuard {
         return mutable
     }
 
+    private val SENSITIVE_SCREEN_MARKERS = listOf(
+        "esewa mpin", "khalti mpin", "transaction pin", "enter your pin",
+        "enter mpin", "enter otp", "one-time password", "one time password",
+        "cvv", "seed phrase", "recovery phrase", "ओटीपी", "एमपिन", "पिन कोड"
+    )
+
+    private val SECRET_CODE_REGEX = Regex(
+        "(?i)\\b(otp|mpin|pin|cvv|passcode|verification\\s+code|ओटीपी|पिन)\\s*(?:is|:|-|=|कोड)?\\s*\\d{4,8}\\b"
+    )
+
+    private val SECRET_CODE_TRAILING_REGEX = Regex(
+        "(?i)\\b\\d{4,8}\\s+(?:is\\s+(?:your\\s+)?)?(otp|mpin|pin|cvv|passcode|verification\\s+code|ओटीपी|पिन)\\b"
+    )
+
+    fun containsSensitivePaymentOrOtpScreen(rawText: String): Boolean {
+        if (rawText.isBlank()) return false
+        val low = rawText.lowercase(Locale.US)
+        return SENSITIVE_SCREEN_MARKERS.any { low.contains(it) }
+    }
+
+    fun redactSensitiveTokens(rawText: String): String {
+        if (rawText.isBlank()) return rawText
+        return rawText
+            .replace(SECRET_CODE_REGEX) { m -> "${m.groupValues[1]} [REDACTED_SECRET]" }
+            .replace(SECRET_CODE_TRAILING_REGEX) { m -> "[REDACTED_SECRET] ${m.groupValues[1]}" }
+    }
+
     /**
      * Wraps third-party app screen text (Facebook, X/Twitter, browsers) as untrusted data,
-     * neutralizing inline prompt-injection attempts.
+     * neutralizing inline prompt-injection attempts and masking OTP/PIN/CVV secrets.
      */
     fun sanitizeAndWrapUntrustedScreenText(rawScreenText: String, packageName: String): String {
-        var cleaned = rawScreenText
+        var cleaned = redactSensitiveTokens(rawScreenText)
         for (rx in PROMPT_INJECTION_MARKERS) {
             cleaned = cleaned.replace(rx, "[filtered]")
         }

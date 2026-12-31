@@ -282,6 +282,7 @@ class MainActivity : ComponentActivity() {
         McpState.setJarvisCharacter(AgentPrefs.getJarvisCharacter(applicationContext))
         McpState.setColorPalette(AgentPrefs.getColorPalette(applicationContext))
         McpState.setFontPreset(AgentPrefs.getFontPreset(applicationContext))
+        McpState.setPrivacyShieldEnabled(AgentPrefs.isStrictOnDevicePrivacyEnabled(applicationContext))
         SkydiveAccessibilityService.autoSkipAdsEnabled = AgentPrefs.isAutoSkipAdsEnabled(applicationContext)
 
         // Retain VoiceAssistantEngine + PhoneAgentBackend across rotations and app switches!
@@ -289,12 +290,27 @@ class MainActivity : ComponentActivity() {
         backend = sharedBackend
         voiceEngine = sharedVoice
 
-        // Avoid competing with online voice startup for RAM and CPU.
+        // Pre-warm Adreno GPU + compact conversation KV cache whenever a local model is enabled & ready.
         lifecycleScope.launch(Dispatchers.IO) {
-            if (ai.skydive.agent.brain.FastRoute.preferNetwork(applicationContext, ai.skydive.agent.control.OneTaskModelOverride.AUTO)) return@launch
-            LocalModelManager.activeReadyModel(applicationContext)?.let { spec ->
-                OnDeviceLiteRtBrain.warmUp(applicationContext, spec, AgentPrefs.getOnDeviceBackend(applicationContext))
+            if (!AgentPrefs.isOnDeviceBrainEnabled(applicationContext)) return@launch
+            val spec = LocalModelManager.activeReadyModel(applicationContext) ?: return@launch
+            val onlinePreferCloud = ai.skydive.agent.brain.FastRoute.preferNetwork(
+                applicationContext,
+                ai.skydive.agent.control.OneTaskModelOverride.AUTO
+            )
+            if (onlinePreferCloud) {
+                delay(1_500L)
             }
+            val compactPrompt = ai.skydive.agent.brain.HybridJarvisBrain.buildTurboCompactOnDevicePrompt(
+                applicationContext,
+                AgentPrefs.getMode(applicationContext)
+            )
+            OnDeviceLiteRtBrain.warmUp(
+                applicationContext,
+                spec,
+                AgentPrefs.getOnDeviceBackend(applicationContext),
+                compactPrompt
+            )
         }
 
         checkAutoListenIntent(intent)
@@ -341,6 +357,7 @@ class MainActivity : ComponentActivity() {
                 val isInPip by inPipMode.collectAsState()
                 val isInLiveCall by McpState.isInLiveCall.collectAsState()
                 val screenShareActive by McpState.screenShareActive.collectAsState()
+                val privacyShieldEnabled by McpState.privacyShieldEnabled.collectAsState()
 
                 val pipMuted by McpState.callMuted.collectAsState()
                 val autoRevision by McpState.automationRevision.collectAsState()
@@ -1300,6 +1317,17 @@ class MainActivity : ComponentActivity() {
                         },
                         onEnableDirectNoShizukuMode = { requestDirectNoShizukuMode(false) },
                         onFloatPipNow = ::floatCompanionNow,
+                        privacyShieldEnabled = privacyShieldEnabled,
+                        onTogglePrivacyShield = { enabled ->
+                            AgentPrefs.setStrictOnDevicePrivacyEnabled(applicationContext, enabled)
+                            McpState.setPrivacyShieldEnabled(enabled)
+                            voiceEngine.onPrivacyShieldChanged(enabled)
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                if (enabled) "🛡️ Privacy Shield ON — 100% On-Device (Zero Cloud)" else "Privacy Shield OFF — Auto mode active",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        },
                         availableUpdate = availableUpdate,
                         onDownloadUpdate = { info ->
                             ai.skydive.agent.core.AppUpdateChecker.openDownload(this@MainActivity, info)

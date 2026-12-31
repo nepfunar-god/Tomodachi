@@ -498,11 +498,20 @@ class VoiceAssistantEngine(
             "volume ", "brightness ", "mute", "unmute"
         )
 
+        @Volatile private var activeEngineRef: java.lang.ref.WeakReference<VoiceAssistantEngine>? = null
+
+        fun notifyPrivacyShieldIfInitialized(enabled: Boolean) {
+            McpState.setPrivacyShieldEnabled(enabled)
+            activeEngineRef?.get()?.onPrivacyShieldChanged(enabled)
+        }
+
         fun getShared(context: Context): Pair<PhoneAgentBackend, VoiceAssistantEngine> {
             val appCtx = context.applicationContext
             val skydiveApp = appCtx as? ai.skydive.agent.SkydiveApplication
                 ?: error("SkydiveApplication must be registered in AndroidManifest.xml")
-            return skydiveApp.getOrCreateSharedVoice()
+            return skydiveApp.getOrCreateSharedVoice().also { (_, eng) ->
+                activeEngineRef = java.lang.ref.WeakReference(eng)
+            }
         }
     }
 
@@ -646,11 +655,44 @@ class VoiceAssistantEngine(
      * Continues listening, executing tasks, speaking, and handling acoustic barge-in
      * indefinitely until `endLiveCall()` / `stopListening()` (`STOP`) is invoked.
      */
+    fun onPrivacyShieldChanged(enabled: Boolean) {
+        McpState.setPrivacyShieldEnabled(enabled)
+        if (enabled) {
+            ai.skydive.agent.brain.HybridJarvisBrain.cancelActiveTurn()
+            runOnMain {
+                preferredGeminiLive = false
+                if (liveAudioActive.getAndSet(false) || liveAudioEngine.isActive()) {
+                    liveAudioEngine.stopSession()
+                }
+                voicePipeline.stopAll()
+                ai.skydive.agent.brain.OnDeviceLiteRtBrain.prepareOffline(appContext)
+                if (McpState.isInLiveCall.value) {
+                    McpState.setLiveModeLabel("🛡️ Privacy Shield · On-Device")
+                    McpState.setCaption("Privacy Shield ON — 100% On-Device mode active.")
+                    if (!McpState.callMuted.value && !actionInFlight.get() && !voicePipeline.isSpeaking()) {
+                        resetRecognizer()
+                        listening.set(false)
+                        startListening()
+                    }
+                }
+            }
+        } else {
+            runOnMain {
+                if (McpState.isInLiveCall.value) {
+                    McpState.setLiveModeLabel("Online · Auto")
+                }
+            }
+        }
+    }
+
     private fun switchToOfflineVoice() {
         if (!continuousMode.get() || ai.skydive.agent.core.JarvisPolicy.sleeping) return
+        val strictPrivacy = AgentPrefs.isStrictOnDevicePrivacyEnabled(appContext)
         val voicePref = AgentPrefs.getActiveVoiceProvider(appContext)
-        val hasCloudVoice = AgentPrefs.hasCartesiaConfigured(appContext) ||
-            (AgentPrefs.getEffectiveGeminiApiKey(appContext).isNotEmpty() && voicePref != "offline" && voicePref != "local_tts")
+        val hasCloudVoice = !strictPrivacy && (
+            AgentPrefs.hasCartesiaConfigured(appContext) ||
+                (AgentPrefs.getEffectiveGeminiApiKey(appContext).isNotEmpty() && voicePref != "offline" && voicePref != "local_tts")
+            )
         if (hasCloudVoice && (preferredGeminiLive || voicePref in setOf("cartesia", "gemini", "auto"))) {
             // Brief WiFi/5G flicker must NEVER kill a cloud/Live voice session or start robotic local TTS!
             McpState.setLiveModeLabel("Reconnecting voice…")
@@ -662,7 +704,9 @@ class VoiceAssistantEngine(
         silentSession.stop()
         resetRecognizer()
         listening.set(false)
-        McpState.setLiveModeLabel("Offline · On device")
+        McpState.setLiveModeLabel(
+            if (strictPrivacy) "🛡️ Privacy Shield · On-Device" else "Offline · On device"
+        )
         if (!McpState.callMuted.value && !actionInFlight.get() && !voicePipeline.isSpeaking()) startListening()
     }
 

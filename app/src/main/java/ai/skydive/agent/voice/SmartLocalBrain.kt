@@ -64,7 +64,7 @@ object SmartLocalBrain {
         "ruko", "ruk jao", "bas karo", "chup", "chup raho", "chup ho jao",
         "samjhana band karo", "bolna band karo",
         "tomodachi band karo", "tomodachi ruko", "deepx band karo", "deep x band karo", "deepx ruko", "skydive band karo", "deep dive band karo", "deepdive band karo", "jarvis band karo", "skydive ruko", "deep dive ruko", "deepdive ruko", "jarvis ruko"
-    )
+    ) + ai.skydive.agent.capabilities.NepaliAndFastActionsEngine.NEPALI_STOP_PHRASES
 
     private val STOP_PREFIXES = listOf(
         "stop explain", "stop explal", "stop explin", "stop talk",
@@ -74,7 +74,7 @@ object SmartLocalBrain {
     private val RESUME_KEYWORDS = listOf(
         "resume", "continue", "unpause", "resume tomodachi", "resume deepx", "resume skydive", "resume jarvis", "resume deepdive",
         "शुरू करो", "आगे बढ़ो", "जारी रखो", "shuru karo", "chalu karo"
-    )
+    ) + ai.skydive.agent.capabilities.NepaliAndFastActionsEngine.NEPALI_RESUME_PHRASES
 
     fun isResumePhrase(raw: String): Boolean {
         val norm = normalize(raw).trimEnd('.', '?', '!', '।').trim()
@@ -97,6 +97,9 @@ object SmartLocalBrain {
         val raw = rawText.trim()
         ai.skydive.agent.core.JarvisIdentity.reply(context, JarvisPlan.command(raw))?.let {
             return ReflexResult(true, it, "instant_identity", fastSpeech = true)
+        }
+        ai.skydive.agent.capabilities.NepaliAndFastActionsEngine.tryNepaliSmallTalk(context, raw)?.let {
+            return ReflexResult(true, it, "nepali_small_talk", fastSpeech = true)
         }
         if (raw.isEmpty() || raw.length > 48) return null
         val norm = normalize(raw)
@@ -589,6 +592,9 @@ object SmartLocalBrain {
 
         // 2b. Saved & Built-in Macros / Routines ("focus mode", "cinema mode", "run night mode", etc.)
         tryHandleMacroTrigger(context, backend, raw, norm)?.let { return it }
+
+        // 2c. <30 ms Offline Nepali / Romanized Nepali reflexes, Currency/Math & Zero-Accessibility Fast Intents
+        ai.skydive.agent.capabilities.NepaliAndFastActionsEngine.tryExecuteFastAction(context, backend, raw)?.let { return it }
 
         if (ScreenCommands.isNumber(raw)) {
             val svc = SkydiveAccessibilityService.instance

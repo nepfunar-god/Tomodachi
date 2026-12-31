@@ -847,6 +847,7 @@ class JarvisLiveAudioEngine(
 
     private fun visionAllowed(pkg: String): Boolean {
         if (!running.get() || userClosed.get() || muted.get()) return false
+        if (AgentPrefs.isStrictOnDevicePrivacyEnabled(appContext)) return false
         val svc = SkydiveAccessibilityService.instance
         if (svc != null) {
             return pkg.isNotBlank() && svc.permitsLiveWindow(pkg)

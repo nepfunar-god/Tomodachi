@@ -72,7 +72,7 @@ object JarvisPolicy {
         return if (svc.performGlobal("home").ok) "Returning home." else "I couldn't return home."
     }
 
-    private val financial = Regex("""bank|बैंक|बैंकिंग|wallet|paypal|paytm|phonepe|googlepay|gpay|tez\.app|esewa|khalti|fonepay|connectips|authenticator|password|bitwarden|1password|keepass|vault|private space|securefolder|upiapp|mobilemoney|google pay|com\.google\.android\.apps\.nbu\.paisa""")
+    private val financial = Regex("""bank|बैंक|बैंकिंग|wallet|paypal|paytm|phonepe|googlepay|gpay|tez\.app|esewa|khalti|fonepay|connectips|imepay|ime pay|prabhupay|namastepay|cellpay|moru|qpay|hamropay|nabil|nicasia|globalime|siddharthabank|sanimabank|nmbbank|laxmisunrise|kumari|everestbank|machbank|citizensbank|primebank|meroshare|f1soft|authenticator|password|bitwarden|1password|keepass|vault|private space|securefolder|upiapp|mobilemoney|google pay|com\.google\.android\.apps\.nbu\.paisa""")
     fun protected(context: Context, pkg: String, label: String = ""): Boolean {
         if (pkg == context.packageName) return false
         if (context.getSharedPreferences("private_apps", 0).getBoolean(pkg, false)) return true

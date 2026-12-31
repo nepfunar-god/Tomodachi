@@ -1355,25 +1355,35 @@ class JarvisLiveToolsDispatcher(
                     )
                     if (snap == null) {
                         if (ai.skydive.agent.vision.ScreenShareSessionHub.isActive()) {
-                            val bytes = ai.skydive.agent.vision.ScreenShareSessionHub.captureJpegBytes(quality = 84)
-                            if (bytes != null) {
-                                onPushScreenshotBytes?.invoke(bytes) ?: onRequestVisualScan?.invoke(args.str("reason"))
-                                val ocrText = runCatching {
-                                    ai.skydive.agent.capabilities.ImageToolsHub.extractScreenText(context, "auto").text
-                                }.getOrNull().orEmpty()
-                                val wrapped = if (ocrText.isNotBlank()) {
-                                    SafetyFloorAndTaintGuard.sanitizeAndWrapUntrustedScreenText(ocrText, "screen_share")
-                                } else ""
+                            val ocrText = runCatching {
+                                ai.skydive.agent.capabilities.ImageToolsHub.extractScreenText(context, "auto").text
+                            }.getOrNull().orEmpty()
+                            if (SafetyFloorAndTaintGuard.containsSensitivePaymentOrOtpScreen(ocrText)) {
+                                ai.skydive.agent.vision.ScreenShareSessionHub.purgeCachedFrame()
+                                ok = false
                                 buildJsonObject {
-                                    put("ok", true)
-                                    put("status", "live_frame_pushed")
-                                    put("mode", "screen_share_no_shizuku")
-                                    put("screen_ocr", wrapped)
-                                    put("screen_summary", if (wrapped.isNotBlank()) "Live frame shared with on-screen text." else "Live frame pushed via Direct Screen Share.")
+                                    put("ok", false)
+                                    put("status", "privacy_shield_blocked")
+                                    put("error", "Privacy Shield paused screen capture on a sensitive OTP/PIN/payment screen.")
                                 }
                             } else {
-                                ok = false
-                                errorObj("Direct Screen Share is starting — switch to the target app and try again.")
+                                val bytes = ai.skydive.agent.vision.ScreenShareSessionHub.captureJpegBytes(quality = 84)
+                                if (bytes != null) {
+                                    onPushScreenshotBytes?.invoke(bytes) ?: onRequestVisualScan?.invoke(args.str("reason"))
+                                    val wrapped = if (ocrText.isNotBlank()) {
+                                        SafetyFloorAndTaintGuard.sanitizeAndWrapUntrustedScreenText(ocrText, "screen_share")
+                                    } else ""
+                                    buildJsonObject {
+                                        put("ok", true)
+                                        put("status", "live_frame_pushed")
+                                        put("mode", "screen_share_no_shizuku")
+                                        put("screen_ocr", wrapped)
+                                        put("screen_summary", if (wrapped.isNotBlank()) "Live frame shared with on-screen text." else "Live frame pushed via Direct Screen Share.")
+                                    }
+                                } else {
+                                    ok = false
+                                    errorObj("Direct Screen Share is starting — switch to the target app and try again.")
+                                }
                             }
                         } else {
                             ok = false
@@ -1531,23 +1541,33 @@ class JarvisLiveToolsDispatcher(
                             }
                         }
                     } else if (ai.skydive.agent.vision.ScreenShareSessionHub.isActive()) {
-                        ai.skydive.agent.vision.ScreenShareSessionHub.captureJpegBytes(84)?.let { bytes ->
-                            onPushScreenshotBytes?.invoke(bytes)
-                        }
                         val ocr = runCatching {
                             ai.skydive.agent.capabilities.ImageToolsHub.extractScreenText(context, "auto")
                         }.getOrNull()
                         val text = ocr?.text.orEmpty()
-                        val wrapped = if (text.isNotBlank()) {
-                            SafetyFloorAndTaintGuard.sanitizeAndWrapUntrustedScreenText(text, "screen_share")
-                        } else ""
-                        buildJsonObject {
-                            put("ok", true)
-                            put("status", "ok")
-                            put("mode", "screen_share_no_shizuku")
-                            put("foreground_package", "screen_share")
-                            put("screen_summary", if (wrapped.isNotBlank()) "Read visible screen text via Direct Screen Share." else "Live screen frame shared via Direct Screen Share.")
-                            put("screen", wrapped)
+                        if (SafetyFloorAndTaintGuard.containsSensitivePaymentOrOtpScreen(text)) {
+                            ai.skydive.agent.vision.ScreenShareSessionHub.purgeCachedFrame()
+                            ok = false
+                            buildJsonObject {
+                                put("ok", false)
+                                put("status", "privacy_shield_blocked")
+                                put("error", "Privacy Shield paused screen capture on a sensitive OTP/PIN/payment screen.")
+                            }
+                        } else {
+                            ai.skydive.agent.vision.ScreenShareSessionHub.captureJpegBytes(84)?.let { bytes ->
+                                onPushScreenshotBytes?.invoke(bytes)
+                            }
+                            val wrapped = if (text.isNotBlank()) {
+                                SafetyFloorAndTaintGuard.sanitizeAndWrapUntrustedScreenText(text, "screen_share")
+                            } else ""
+                            buildJsonObject {
+                                put("ok", true)
+                                put("status", "ok")
+                                put("mode", "screen_share_no_shizuku")
+                                put("foreground_package", "screen_share")
+                                put("screen_summary", if (wrapped.isNotBlank()) "Read visible screen text via Direct Screen Share." else "Live screen frame shared via Direct Screen Share.")
+                                put("screen", wrapped)
+                            }
                         }
                     } else {
                         val snap = ai.skydive.agent.vision.LiveScreenMemoryEngine.getFreshSnapshot(

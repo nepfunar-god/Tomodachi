@@ -184,6 +184,13 @@ object McpState {
         _screenShareActive.value = active
     }
 
+    private val _privacyShieldEnabled = MutableStateFlow(false)
+    val privacyShieldEnabled: StateFlow<Boolean> = _privacyShieldEnabled.asStateFlow()
+
+    fun setPrivacyShieldEnabled(enabled: Boolean) {
+        _privacyShieldEnabled.value = enabled
+    }
+
     private val _accessibilityConnected = MutableStateFlow(false)
     val accessibilityConnected: StateFlow<Boolean> = _accessibilityConnected.asStateFlow()
 

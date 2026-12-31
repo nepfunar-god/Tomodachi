@@ -58,6 +58,13 @@
         <package android:name="com.apkmirror.helper.prod" />
         <package android:name="dev.zwander.installwithoptions" />
         <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="com.f1soft.esewa" />
+        <package android:name="com.khalti" />
+        <package android:name="com.viber.voip" />
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.hamropatro" />
+        <package android:name="com.pathao.user" />
+        <package android:name="com.daraz.android" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -73,6 +80,18 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="vnd.youtube" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="google.navigation" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.INSERT" />
+            <data android:mimeType="vnd.android.cursor.dir/event" />
         </intent>
         <intent>
             <action android:name="android.media.action.STILL_IMAGE_CAMERA" />

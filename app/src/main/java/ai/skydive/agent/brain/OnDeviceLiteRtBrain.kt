@@ -275,36 +275,95 @@ object OnDeviceLiteRtBrain {
         }
     }
 
+    fun isHardwareGpuAvailable(): Boolean {
+        if (LocalModelManager.supportedAbi() != "arm64-v8a") return false
+        return listOf(
+            "/vendor/lib64/libOpenCL.so",
+            "/system/vendor/lib64/libOpenCL.so",
+            "/system/lib64/libOpenCL.so",
+            "/vendor/lib64/libOpenCL-pixel.so"
+        ).any { File(it).exists() }
+    }
+
+    private val turboReplyCache = object : LinkedHashMap<String, String>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 24
+    }
+
+    private fun getCachedTurboReply(key: String): String? = synchronized(turboReplyCache) {
+        turboReplyCache[key]
+    }
+
+    private fun putCachedTurboReply(key: String, reply: String) {
+        if (reply.isBlank() || reply.length > 600) return
+        synchronized(turboReplyCache) {
+            turboReplyCache[key] = reply
+        }
+    }
+
     fun prepareOffline(context: Context) {
         val app = context.applicationContext
         scope.launch {
             if (ai.skydive.agent.core.JarvisPolicy.sleeping || isLoading()) return@launch
             val spec = LocalModelManager.activeReadyModel(app) ?: return@launch
-            warmUp(app, spec, ai.skydive.agent.core.AgentPrefs.getOnDeviceBackend(app))
+            val compactPrompt = HybridJarvisBrain.buildTurboCompactOnDevicePrompt(
+                app,
+                ai.skydive.agent.core.AgentPrefs.getMode(app)
+            )
+            warmUp(app, spec, ai.skydive.agent.core.AgentPrefs.getOnDeviceBackend(app), compactPrompt)
         }
     }
 
-    fun warmUp(context: Context, spec: LocalModelSpec, backendPref: String) {
+    fun warmUp(
+        context: Context,
+        spec: LocalModelSpec,
+        backendPref: String,
+        prewarmSystemPrompt: String? = null
+    ) {
         if (LocalModelManager.supportedAbi() == null) return
         val modelFile = LocalModelManager.getModelFile(context, spec)
         if (!modelFile.isFile || !LocalModelManager.isRuntimeInstalled(context)) return
         val runtimeFile = if (shouldUseBundledRuntime()) null else LocalModelManager.runtimeFile(context)
+        val effectiveBackend = if (backendPref == "gpu" && isHardwareGpuAvailable()) "gpu" else backendPref
         scope.launch {
             runCatching {
                 lock.withLock {
-                    engineForLocked(context, spec, modelFile, runtimeFile, backendPref)
+                    val handle = engineForLocked(context, spec, modelFile, runtimeFile, effectiveBackend)
+                    if (!prewarmSystemPrompt.isNullOrBlank() && handle.conversation == null) {
+                        val key = "${spec.id}|${prewarmSystemPrompt.hashCode()}"
+                        runCatching {
+                            handle.engine.createConversation(
+                                ConversationConfig(
+                                    systemInstruction = Contents.of(prewarmSystemPrompt),
+                                    samplerConfig = SamplerConfig(
+                                        topK = spec.topK,
+                                        topP = spec.topP,
+                                        temperature = spec.temperature
+                                    )
+                                )
+                            )
+                        }.getOrNull()?.let { conv ->
+                            handle.conversation = conv
+                            handle.conversationKey = key
+                            handle.turnsInConversation = 0
+                        }
+                    }
                 }
             }.onFailure {
                 Log.w(TAG, "Warm-up failed", it)
             }
-            scheduleIdleUnload()
+            val keepAliveMs = if (ai.skydive.agent.core.AgentPrefs.isStrictOnDevicePrivacyEnabled(context)) {
+                20 * 60_000L
+            } else {
+                IDLE_UNLOAD_MS
+            }
+            scheduleIdleUnload(keepAliveMs)
         }
     }
 
-    private fun scheduleIdleUnload() {
+    private fun scheduleIdleUnload(delayMs: Long = IDLE_UNLOAD_MS) {
         idleJob?.cancel()
         idleJob = scope.launch {
-            delay(IDLE_UNLOAD_MS)
+            delay(delayMs)
             if (lock.tryLock()) {
                 try {
                     unloadLocked()
@@ -329,6 +388,17 @@ object OnDeviceLiteRtBrain {
         onDelta: (String) -> Unit
     ): Boolean {
         val requestStartMs = android.os.SystemClock.elapsedRealtime()
+        val cacheKey = if (reuseConversation && userPrompt.length in 2..120) {
+            "${spec.id}|${systemPrompt.hashCode()}|${userPrompt.trim().lowercase()}"
+        } else null
+        if (cacheKey != null) {
+            getCachedTurboReply(cacheKey)?.let { cached ->
+                if (!isCurrent()) return false
+                _state.value = _state.value.copy(lastTtftMs = 1L, lastTotalMs = 1L)
+                onDelta(cached)
+                return true
+            }
+        }
         if (LocalModelManager.supportedAbi() == null) return false
         val modelFile = LocalModelManager.getModelFile(context, spec)
         if (!modelFile.isFile || !LocalModelManager.isRuntimeInstalled(context)) return false
@@ -396,6 +466,7 @@ object OnDeviceLiteRtBrain {
                 val firstTokenMs = java.util.concurrent.atomic.AtomicLong(0L)
                 val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
                 val emittedAny = AtomicBoolean(false)
+                val collectedReply = if (cacheKey != null) StringBuilder() else null
 
                 conv.sendMessageAsync(
                     Message.user(userPrompt),
@@ -410,6 +481,7 @@ object OnDeviceLiteRtBrain {
                                     firstTokLatch.countDown()
                                 }
                                 emittedAny.set(true)
+                                collectedReply?.let { if (it.length < 620) it.append(delta) }
                                 onDelta(delta)
                             }
                         }
@@ -472,7 +544,11 @@ object OnDeviceLiteRtBrain {
                     }
                     return emittedAny.get() && !cancelledFlag.get()
                 }
-                return emittedAny.get() && !cancelledFlag.get()
+                val success = emittedAny.get() && !cancelledFlag.get()
+                if (success && cacheKey != null && finished && collectedReply != null) {
+                    putCachedTurboReply(cacheKey, collectedReply.toString())
+                }
+                return success
             } catch (e: Throwable) {
                 Log.w(TAG, "On-device LiteRT-LM failed", e)
                 _state.value = _state.value.copy(error = e.message?.take(260) ?: e.javaClass.simpleName)
@@ -483,7 +559,12 @@ object OnDeviceLiteRtBrain {
                     activeRunningConversation = null
                 }
                 safeCloseConversation(transientConv)
-                scheduleIdleUnload()
+                val keepAliveMs = if (ai.skydive.agent.core.AgentPrefs.isStrictOnDevicePrivacyEnabled(context)) {
+                    20 * 60_000L
+                } else {
+                    IDLE_UNLOAD_MS
+                }
+                scheduleIdleUnload(keepAliveMs)
             }
         } finally {
             lock.unlock()

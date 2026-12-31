@@ -308,7 +308,7 @@ object JarvisCommandRouter {
         // --- LAYER 0C: Natural Instant Small Talk (<10 ms, ONLY when no live AI brain is ready!) ---
         // When a real AI brain is configured, let it answer naturally with friend persona & SQLite memory instead of canned lines.
         val networkFirst = FastRoute.preferNetwork(context,oneTaskOverride)
-        val hasLiveAiForChat = AgentPrefs.hasLiveHybridBrainConfigured(context) ||
+        val hasLiveAiForChat = (!AgentPrefs.isStrictOnDevicePrivacyEnabled(context) && AgentPrefs.hasLiveHybridBrainConfigured(context)) ||
             LocalModelManager.activeReadyModel(context) != null ||
             QwenLocalHub.triggerBackgroundProbeIfStale().online
         if (!hasLiveAiForChat) {

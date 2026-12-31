@@ -16,20 +16,27 @@ internal object FastRoute {
 
     fun responseBudget(query: String) = IntelligenceDirector.onDeviceTokenBudget(query)
 
-    fun online(context: Context): Boolean = runCatching {
+    fun isPrivacyShieldActive(context: Context): Boolean =
+        AgentPrefs.isStrictOnDevicePrivacyEnabled(context)
+
+    fun rawNetworkValidated(context: Context): Boolean = runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     }.getOrDefault(false)
+
+    fun online(context: Context): Boolean =
+        !isPrivacyShieldActive(context) && rawNetworkValidated(context)
 
     fun preferNetwork(mode: OneTaskModelOverride, provider: BrainProviderType, hasKey: Boolean, connected: Boolean) =
         hasKey && provider != BrainProviderType.LOCAL_OPENAI &&
             (mode == OneTaskModelOverride.CLOUD || (mode == OneTaskModelOverride.AUTO && connected))
 
     fun preferNetwork(context: Context, mode: OneTaskModelOverride): Boolean {
+        if (isPrivacyShieldActive(context)) return false
         val provider = AgentPrefs.getBrainProvider(context)
         val key = if (provider == BrainProviderType.GEMINI_FREE) AgentPrefs.getEffectiveGeminiApiKey(context)
             else AgentPrefs.getBrainApiKey(context)
-        return preferNetwork(mode,provider,key.isNotBlank(),key.isNotBlank() && online(context))
+        return preferNetwork(mode, provider, key.isNotBlank(), key.isNotBlank() && online(context))
     }
 
     private val current = Regex("""(?i)\b(?:weather|temperature|forecast|price|prices|exchange rate|score|scores|stock price|right now|latest|today|current|live|aaj|abhi|mausam|bhav)\b|मौसम|आज|अभी|तापमान|भाव|कीमत|स्कोर|ताज़ा|ताजा|लेटेस्ट""")
